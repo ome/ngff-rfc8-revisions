@@ -162,7 +162,7 @@ The goal of this proposal is therefore not simply to introduce another
 collection format. It is to provide a common and extensible foundation for
 representing OME-Zarr objects and their relationships. Collections are an
 important application of this foundation: they allow images and other objects
-to be grouped, nested, referenced by path, and enriched with
+to be grouped, nested, referenced by locator, and enriched with
 additional metadata. The same mechanism can also provide a path for
 incorporating existing OME-Zarr structures and future data types into a more
 consistent framework.
@@ -189,11 +189,7 @@ illustrating individual aspects of the proposal, e.g.:
             "data": [
               {
                 "name": "s0",
-                "path": {
-                  "type": "zarr",
-                  "format": "relative",
-                  "href": "./s0"
-                }
+                "ref": [{"type": "zarr", "path": "./s0"}]
               }
             ]
         }
@@ -213,11 +209,11 @@ This RFC uses the following terms:
 - **Field**: a key-value pair of an object. The field name is the key; the field value is the value.
 - **Interface**: a role an object plays in the document, plus the fields that every object in that role has.
   A field is typed by an interface and accepts any object that conforms to it.
-  Examples are `Node`, `Trait`, `Axis`, `Coordinate Transformation`, `Path` and `Reference`.
+  Examples are `Node`, `Trait`, `Axis`, `Coordinate Transformation`, `Locator` and `Locator Step`.
 - **Type**: one concrete variant of an interface, named by the value of its `type` field
   (elsewhere also called a type discriminator or internal type tag).
   The type decides which further fields exist and what they mean.
-  For example, `collection` and `multiscale` are types of `Node`, `space` is a type of `Axis` and `affine` is a type of `Coordinate Transformation`.
+  For example, `collection` and `multiscale` are types of `Node`, `space` is a type of `Axis` and `affine` is a type of `Coordinate Transformation` and `zarr` is a type of `Locator Step`.
 - **Extension point**: an interface whose `type` field is open, so that extensions can add custom types (see [Extension points](#extension-points)).
   Readers that do not know a custom type still know the fields that the interface defines.
 
@@ -250,78 +246,138 @@ The following features are being deferred to sub-RFCs:
 
 ### Building blocks
 
-The building blocks define how objects are represented using paths, declarations and references.
+The building blocks define how objects are represented using locators and declarations.
 
-(rfcs:rfc8:path-interface)=
-#### `Path` interface
+(rfcs:rfc8:locator-interface)=
+#### `Locator` interface
 
 This new interface replaces the paths defined in the previous versions of the
 OME-Zarr specification.
+Locators locate any referenceable object in OME-Zarr metadata, whether it is declared in the same metadata document or in another one,
+e.g. [nodes](#node-interface), coordinate systems and the Zarr arrays of [multiscale array objects](#multiscale-array-resolution-level).
+A locator is stored in the `ref` field of a node reference or a multiscale array object, or directly as the value of a field that references a declaration, such as the `input` and `output` of a coordinate transformation.
+Locators may also be present in extension-defined traits and types.
+A field whose value is a locator is called a locator field.
+Extensions that define locator fields SHOULD name them `ref`; context-specific names, such as the `input` and `output` of a coordinate transformation, MAY be used where they make the field's role clearer.
+See [Locators and URL pipelines](#locators-and-url-pipelines) for prior art.
 
-(rfcs:rfc8:path-interface-example)=
+The value of a locator field is a locator: an ordered, non-empty array of locator steps.
+The steps form a pipeline: each step resolves relative to the result of the previous step.
+The first step resolves relative to the metadata document that contains the locator field.
+
+(rfcs:rfc8:locator-interface-example)=
 ##### Example
 
 From our first example, this is the lowest level type
 used to build up the definition of an image.
+It locates the Zarr array at the relative path `./s0`:
 
 ```jsonc
-    "path": {
-        "type": "zarr",
-        "format": "relative",
-        "href": "./s0"
-    }
+    "ref": [{"type": "zarr", "path": "./s0"}]
 ```
 
-(rfcs:rfc8:path-interface-schema)=
+More examples:
+
+```jsonc
+// a node stored in another Zarr group
+"ref": [{"type": "zarr", "path": "./raw"}]
+// a node stored in a standalone JSON file
+"ref": [{"type": "relative", "path": "./labels.json"}, {"type": "json"}]
+// a declaration in another document
+"ref": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "000005"}]
+// a declaration in the current document
+"ref": [{"type": "id", "id": "000002"}]
+```
+
+(rfcs:rfc8:locator-interface-schema)=
 ##### Schema
+
+A locator MUST be a non-empty array of [`Locator Step`](#locator-step-interface) objects.
+The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type) of the `Locator Step` interface.
+
+A locator MAY end with an `id` step, which selects a declaration in the metadata document located by the preceding steps, or in the current metadata document if it is the only step. An `id` step MUST NOT appear anywhere else in a locator.
+A locator without an `id` step locates whatever its last step results in: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array.
+For example, `[{"type": "zarr", "path": "./raw"}]` locates the content node of the Zarr group `./raw`.
+
+Wherever a locator references a declaration, e.g. in the `input` and `output` fields of coordinate transformations,
+the field that holds the locator defines which `type`s the declaration MAY have.
+Implementations MUST report an error if the `type` of the located declaration is not allowed by that field.
+
+(rfcs:rfc8:locator-interface-resolution)=
+##### Locator resolution
+
+Resolving a [node reference](#inline-nodes-and-node-references) means loading the document its `ref` locates and selecting the located node, i.e. the content node of that document or the node selected by a final `id` step, and, if that node contains node references, resolving those in turn.
+Resolving node references MUST NOT form a cycle: the `ref` of a node reference MUST NOT resolve to a document that contains that node reference, directly or through a chain of other node references.
+Implementations MUST detect cycles and MUST stop resolving and report an error when they encounter one.
+
+This rule applies to the `ref` fields of node references.
+Locators in other fields, e.g. the `input` and `output` of coordinate transformations, only locate the referenced object and MAY point back to an enclosing document, e.g. from a resolution level to the coordinate systems of its multiscale.
+
+(rfcs:rfc8:locator-step-interface)=
+#### `Locator Step` interface
+
+A locator step is one element of a [locator](#locator-interface).
+
+(rfcs:rfc8:locator-step-interface-schema)=
+##### Schema
+
+Each locator step MUST have the following field:
 
 | Field | Type | Required? | Notes |
 | - | - | - | - |
-| `"type"` | string | yes | Value MUST be a valid path type. |
-| `"format"` | string | yes | Value MUST be a valid path format. See below. |
-| `"href"` | string | yes | Value MUST be a string containing a path in the declared `format`. See below. |
+| `"type"` | string | yes | Value MUST be a valid locator step type. See below. |
 
-(rfcs:rfc8:path-interface-field-type)=
+Additional fields of a locator step are defined by its `type`.
+
+The `type` field of a `Locator Step` is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
+
+(rfcs:rfc8:locator-step-interface-field-type)=
 ##### Field: `type`
 
-The `type` field of a `Path` object defines how the path is interpreted. This RFC defines two path types: `zarr` and `json`:
+The `type` field of a locator step defines how the step is resolved and which other fields the step has.
+This RFC defines four locator step types:
 
-- The `"zarr"` type is used for paths that reference nodes in a Zarr array or
-  group. Implementations MUST append `zarr.json` to the path to access the
-  metadata of the referenced node.
-- The `"json"` type is used for paths that reference nodes in an arbitrary JSON file.
-
-The `type` field of a `Path` object is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
-
-(rfcs:rfc8:path-interface-field-format)=
-##### Field: `format`
-
-The `format` field of a `Path` object declares how the `href` string is to be interpreted.
-Implementations MUST use the `format` field to interpret the `href` and MUST NOT infer the format from the `href` string itself (e.g. from a `file://` or `https://` prefix).
-
-The following path formats are defined:
-
-| Format | Defined in | Description |
+| Step type | Fields | Description |
 | - | - | - |
-| `"relative"` | this RFC | A path relative to the metadata document that contains the `Path` object. |
+| `"relative"` | `path` (required) | Moves to the location at the relative `path` from the current location. |
+| `"zarr"` | `path` (optional) | Opens the Zarr node at `path` below the current Zarr group, or at the current location if `path` is absent. |
+| `"json"` | – | Reads the current location as a standalone JSON document. |
+| `"id"` | `id` (required) | Selects the declaration with the given `id` in the current metadata document. |
 
-Only `relative` is a core path format of this RFC.
-Implementations that do not support the declared `format` MUST NOT attempt to resolve the path and SHOULD treat the referenced node as unavailable.
+Steps are resolved as follows:
 
-Future RFCs may propose additional path formats, such as S3 URLs or chained paths (e.g. for referencing files within a zip file).
+- The current location is initially the location of the metadata document that contains the locator field,
+  i.e. the Zarr group whose `zarr.json` contains it, or the directory of the standalone JSON file that contains it.
+  The current metadata document is initially that document.
+- A `relative` step changes the current location. It does not read any data.
+- A `zarr` step opens a Zarr node and makes it the current location.
+  If `path` is present, the current location MUST be a Zarr group and every level along `path` MUST be a Zarr node with a `zarr.json`.
+  Implementations MUST append `zarr.json` to the location to access the metadata of the Zarr node.
+  As Zarr uses JSON, the `zarr.json` document MUST be parsed and interpreted as JSON.
+  The Zarr node's `zarr.json` becomes the current metadata document.
+- A `json` step reads the file at the current location as a [standalone JSON](#standalone-json) metadata document, which becomes the current metadata document.
+  Its directory becomes the current location.
+- An `id` step selects the declaration with the given ID in the current metadata document.
+  It is optional, and if present MUST be the last step (see [`Locator` schema](#rfcs:rfc8:locator-interface-schema)).
+  The value of its `id` field MUST follow the [ID rules](#ids).
+  Implementations MUST report an error if no declaration with the given ID exists in the current metadata document.
 
-(rfcs:rfc8:path-interface-field-href)=
-##### Field: `href`
+Implementations MUST report an error if a step cannot be applied to the result of the previous step, e.g. if a `json` step follows a `zarr` step.
+Implementations MUST use the step types to determine how to access a location and MUST NOT infer it from a path string (e.g. from a `.json` suffix or a `file://` or `https://` prefix).
 
-The `href` string locates the referenced document in the declared `format`.
-This RFC defines the rules for `href` values with the `relative` format only.
+An extension that defines a custom step type defines its fields and which results of a previous step it accepts and produces.
+Remote URLs, archives such as zip files, cloud storage and similar ways of locating data are expected to be defined as custom step types.
+Implementations that do not support a step type in a locator MUST NOT attempt to resolve the locator and SHOULD treat its target as unavailable.
 
-- Relative paths are resolved from the location of the metadata document that contains the `Path` object,
-  i.e. from the Zarr group whose `zarr.json` contains it, or from the directory of the standalone JSON file that contains it.
+(rfcs:rfc8:locator-step-interface-field-path)=
+##### Field: `path`
+
+The `path` field of a `relative` step is a relative path from the current location.
+
 - Relative paths follow the relative path notation defined in [IETF RFC1808](https://datatracker.ietf.org/doc/html/rfc1808).
   Briefly, `.` and `..` are used to navigate the hierarchy and the hierarchy is separated by `/`.
 - Relative paths may be used for data stored on traditional file systems as well as other storage protocols, such as HTTP or S3.
-  The storage protocol is determined by how the containing document was accessed, not by the `href`.
+  The storage protocol is determined by how the containing document was accessed, not by the `path`.
 
 Examples:
 - `./image.ome.zarr`
@@ -329,17 +385,10 @@ Examples:
 - `./registered/em.ome.zarr`
 - `s0`
 
+The `path` of a `zarr` step names child nodes within a Zarr hierarchy and MUST NOT contain `..`.
+To locate a Zarr node outside the current group, use a `relative` step followed by a `zarr` step without `path`.
+
 See the [Security](#security) section for guidance on access restrictions.
-
-(rfcs:rfc8:path-interface-resolution)=
-##### Path resolution
-
-Resolving a [node reference](#inline-nodes-and-node-references) means loading the document its `path` locates, and, if the content node of that document contains node references, resolving those in turn.
-Resolving node references MUST NOT form a cycle: the `path` of a node reference MUST NOT resolve to a document that contains that node reference, directly or through a chain of other node references.
-Implementations MUST detect cycles and MUST stop resolving and report an error when they encounter one.
-
-This rule applies to the `path` fields of node references.
-The `path` field of a [`Reference`](#reference-interface) only locates the document that contains the referenced object and MAY point back to an enclosing document, e.g. from a resolution level to the coordinate systems of its multiscale.
 
 (rfcs:rfc8:ids)=
 #### IDs
@@ -372,87 +421,20 @@ Every declaration MUST have the following fields:
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
 
 Additional fields, traits and child nodes of an object are defined on its declaration.
-Everywhere else, the object is referred to with a [`Reference`](#reference-interface).
+Everywhere else, the object is referenced with a [locator](#locator-interface).
 A node that is stored in another metadata document is included in a collection with a [node reference](#inline-nodes-and-node-references) instead.
-A node reference is itself a declaration of an entry in the collection, not a `Reference`.
-Declarations use the `id` key and references use the `ref` key, so that a declaration can always be distinguished from a reference.
+A node reference is itself a declaration of an entry in the collection, whose `ref` field holds the locator of the referenced node.
+Declarations are objects with an `id` field and locators are arrays, so that a declaration can always be distinguished from a reference.
 
 The `type` field of the `Declaration` interface is not itself an extension point.
 Whether it is open depends on the interface that builds on `Declaration`: the `type` field of a [`Node`](#node-interface) is an extension point, while the `type` field of a [`coordinate_system`](#coordinate_system-declaration-type) is not.
-
-(rfcs:rfc8:reference-interface)=
-#### `Reference` interface
-
-The `Reference` interface is a consistent system for referring to OME-Zarr metadata objects.
-A reference points to an object that is [declared](#declaration-interface) elsewhere, e.g. in the `input` and `output` fields of coordinate transformations.
-A reference is either a string (the short form) or an object (the full form).
-
-(rfcs:rfc8:reference-interface-example)=
-##### Example
-
-A reference to a coordinate system that is declared in the same document, in the short form:
-
-```jsonc
-"output": "000002"
-```
-
-The same reference in the full form:
-
-```jsonc
-"output": { "type": "coordinate_system", "ref": "000002" }
-```
-
-A reference to a coordinate system that is declared in another document:
-
-```jsonc
-"input": {
-  "type": "coordinate_system",
-  "path": { "type": "zarr", "format": "relative", "href": "./raw" },
-  "ref": "000005"
-}
-```
-
-(rfcs:rfc8:reference-interface-schema)=
-##### Schema
-
-A reference MUST be either a string or an object.
-
-String references MAY be used for convenience and are subject to the following requirements:
-
-- A string reference MUST be the `id` of a declaration in the current metadata document.
-- A string reference MUST only be used if the field that holds it unambiguously determines the `type` of the referenced declaration, e.g. the `output` field of a `coordinateTransformation` unambiguously references a `coordinateSystem` declaration somewhere.
-
-A string reference is equivalent to an object reference whose `type` is the type determined by the field holding the reference, whose `ref` is the string, and which has no `path`.
-
-An object reference MUST have the following fields:
-
-| Field | Type | Required? | Notes |
-| - | - | - | - |
-| `"type"` | string | yes | Value MUST be the `type` of the referenced declaration. |
-| `"ref"` | string | yes | Value MUST be the `id` of the referenced declaration. |
-| `"path"` | object | no | Value MUST be a `Path` object locating the document that contains the referenced declaration. |
-
-An object reference MUST NOT contain any other fields.
-In particular, a reference MUST NOT carry traits or child nodes; these belong to the declaration.
-
-The `type` field of a reference names the type of the referenced declaration and is not an extension point of its own.
-A reference may name a custom type wherever the referenced declaration may have one.
-
-(rfcs:rfc8:reference-interface-resolution)=
-##### Resolution
-
-- A string reference is resolved within the current metadata document.
-- If the `path` of an object reference is absent, `ref` is resolved within the current metadata document.
-- If the `path` of an object reference is present, `ref` is resolved within the metadata document that `path` locates.
-- The resolved declaration MUST have the `type` that the reference names or, for a string reference, the type that its field determines.
-  Implementations MUST report an error if no declaration with the given ID exists in the resolved document, or if its `type` does not match.
 
 (rfcs:rfc8:abstract-structure)=
 ### Abstract structure
 
 The proposal introduces a common Node structure for different types of OME-Zarr
 metadata objects. Nodes can represent images or collections, and can be nested
-or referenced by path. Collections provide a mechanism for grouping nodes and
+or referenced by locator. Collections provide a mechanism for grouping nodes and
 may have metadata attached to them, while nodes may carry additional metadata
 describing their role within a collection. Images may be added as
 nodes to multiple collections. Arbitrary user or implementation metadata may be
@@ -502,12 +484,12 @@ Every node type has two forms:
 - An **inline node** stores the node itself.
   It has the fields of the [`Node` interface](#node-interface) and the body fields that its node type defines,
   e.g. `nodes` for a `collection` node, or `data`, `coordinateSystems` and `coordinateTransformations` for a `multiscale` node.
-- A **node reference** includes a node that is stored as the [content node](#ome-zarr-envelope) of another metadata document.
-  It has a `path` field that locates that document and none of the body fields of its node type.
+- A **node reference** includes a node that is stored in another metadata document, either as its [content node](#ome-zarr-envelope) or declared within it.
+  It has a `ref` field whose [locator](#locator-interface) locates that node, and none of the body fields of its node type.
 
 Readers tell the two forms apart by their structure:
 the `content` of an [OME-Zarr envelope](#ome-zarr-envelope) MUST be an inline node,
-and an object in a `nodes` array is a node reference if it has a `path` field and an inline node otherwise.
+and an object in a `nodes` array is a node reference if it has a `ref` field and an inline node otherwise.
 Which forms may appear in the `nodes` field of a collection is defined in the [`collection` Node type](#collection-node-type) section.
 
 Node types defined by extensions follow the same rules:
@@ -523,7 +505,7 @@ A node reference has the following fields:
 | `"type"` | string | yes | Value MUST be the node type of the referenced node. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"path"` | object | yes | Value MUST be a `Path` object that locates the metadata document of the referenced node. |
+| `"ref"` | array | yes | Value MUST be a [locator](#locator-interface) that locates the referenced node: the content node of another metadata document or, with a final `id` step, a node declared in one. It MUST NOT consist of only an `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
 A node reference MUST NOT contain any other fields.
@@ -532,8 +514,9 @@ In particular, it MUST NOT contain the body fields of its node type.
 (rfcs:rfc8:node-references-resolution)=
 ##### Resolution
 
-Resolving a node reference means loading the document that its `path` locates (see [Path resolution](#path-resolution)).
-The content node of that document is the referenced node.
+Resolving a node reference means resolving its `ref` locator (see [Locator resolution](#rfcs:rfc8:locator-interface-resolution)).
+The located node is the referenced node.
+A node reference MUST NOT locate a node in its own metadata document; nested nodes in the same document are stored inline.
 It MUST have the same `type` as the node reference, and implementations MUST report an error if it does not.
 
 (rfcs:rfc8:node-references-context)=
@@ -580,7 +563,7 @@ A collection references it with its own name and traits:
     "type": "multiscale",
     "id": "000002",
     "name": "nuclei (overlay)",
-    "path": { "type": "zarr", "format": "relative", "href": "./nuclei" },
+    "ref": [{"type": "zarr", "path": "./nuclei"}],
     "traits": [
       { "type": "https://viewer-a.example.com/settings/Layer", "visible": true, "opacity": 0.5 },
       { "type": "https://viewer-b.example.org/rendering/Display", "colormap": "blue" }
@@ -592,14 +575,14 @@ A collection references it with its own name and traits:
 Read from the collection, the node is named `nuclei (overlay)` and has both traits of the node reference; the `Layer` trait of the node reference replaces the one of the multiscale.
 Read on its own, the multiscale is named `nuclei` and has only its own `Layer` trait with an opacity of `1.0`.
 
-(rfcs:rfc8:node-references-reference-interface)=
-##### Relation to the `Reference` interface
+(rfcs:rfc8:node-references-locator-interface)=
+##### Relation to the `Locator` interface
 
-A node reference is not a [`Reference`](#reference-interface), although both point to something declared in another document:
+A node reference is more than a locator:
 
-- A `Reference` refers to an object by its `id` in the `ref` field. It only identifies the object and MUST NOT carry traits.
+- A plain locator, e.g. in the `input` and `output` of a coordinate transformation, only identifies an object and does not declare anything.
 - A node reference conforms to the [`Declaration` interface](#declaration-interface): it declares an entry of a collection with its own `id`, and it may carry a `name` and `traits` for that entry.
-  It locates the referenced node with `path` alone and has no `ref` field, because the referenced node is always the content node of the located document.
+  Its `ref` field holds the locator of the referenced node.
 
 (rfcs:rfc8:abstract-structure-traits)=
 #### `Trait` interface
@@ -645,7 +628,7 @@ It holds the document-level fields and a single `Node` in its `content` field.
 The `Node` stored in the `content` field is called the content node of the metadata document.
 It MUST be an inline node and has the same schema as any other inline node, e.g. one declared in the `nodes` field of a `collection` node.
 Document-level fields such as `version` and `extensionManifest` are not fields of the `Node` interface,
-so a node can be moved between documents (e.g. by inlining a path-referenced node or splitting a node out into its own document) without adding or removing them.
+so a node can be moved between documents (e.g. by inlining a node located by a `ref` or splitting a node out into its own document) without adding or removing them.
 
 #### Metadata storage
 
@@ -730,7 +713,7 @@ This also applies to nested collections: their `zarr.json` documents may be cons
                         "type": "multiscale",
                         "id": "000002",
                         "name": "image",
-                        "path": { "type": "zarr", "format": "relative", "href": "./image" }
+                        "ref": [{"type": "zarr", "path": "./image"}]
                     }
                 ]
             }
@@ -798,7 +781,7 @@ on a specific file system hierarchy.
 | `"nodes"` | array | yes | Value MUST be an array of inline `collection` nodes and node references. See below. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
-This table defines the inline form of a `collection` node, which MUST NOT have a `path` field.
+This table defines the inline form of a `collection` node, which MUST NOT have a `ref` field.
 A `collection` node reference has the fields defined in [Inline nodes and node references](#inline-nodes-and-node-references), and the document it resolves to MUST have a content node of type `collection`.
 
 Each item of the `nodes` field MUST be one of the following:
@@ -822,11 +805,7 @@ They are only stored as the content node of their own metadata document.
               "type": "collection",
               "id": "000002",
               "name": "gallery1",
-              "path": {
-                "type": "json",
-                "format": "relative",
-                "href": "../gallery.json"
-              }
+              "ref": [{"type": "relative", "path": "../gallery.json"}, {"type": "json"}]
           }, ...]
       }
   }
@@ -848,7 +827,7 @@ Instead, they are stored in the `data` field of a [`multiscale` node](#multiscal
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"path"` | object | no | Value MUST be a `Path` object. |
+| `"ref"` | array | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `[{"type": "zarr", "path": "./s0"}]`. It MUST NOT contain an `id` step. |
 | `"downsamplingTransformations"` | array | no | Value MUST be an array of [`Downsampling Transformation`](#downsampling-transformation-interface) objects, from this resolution level to the highest-resolution level. |
 
 (rfcs:rfc8:array-node-field-downsamplingTransformations)=
@@ -873,18 +852,10 @@ the `input` is the multiscale array object itself, and the `output` is the highe
       "coordinateTransformations": [...],
       "data": [
         {
-          "path": {
-            "type": "zarr",
-            "format": "relative",
-            "href": "s0"
-          }
+          "ref": [{"type": "zarr", "path": "s0"}]
         },
         {
-          "path": {
-            "type": "zarr",
-            "format": "relative",
-            "href": "s1"
-          },
+          "ref": [{"type": "zarr", "path": "s1"}],
           "downsamplingTransformations": [
             {"type": "scale", "scale": [1, 2, 2]},
             {"type": "translation", "translation": [0, 0.5, 0.5]}
@@ -918,7 +889,7 @@ Collections include it with a `multiscale` node reference (see [Inline nodes and
 | `"coordinateTransformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects, the output of which MUST be present in the `coordinateSystems` array. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
 
-This table defines the inline form of a `multiscale` node, which MUST NOT have a `path` field.
+This table defines the inline form of a `multiscale` node, which MUST NOT have a `ref` field.
 A `multiscale` node reference has the fields defined in [Inline nodes and node references](#inline-nodes-and-node-references), and the document it resolves to MUST have a content node of type `multiscale`.
 
 ```jsonc
@@ -932,11 +903,7 @@ A `multiscale` node reference has the fields defined in [Inline nodes and node r
             "data": [
               {
                 "name": "s0",
-                "path": {
-                  "type": "zarr",
-                  "format": "relative",
-                  "href": "./s0"
-                }
+                "ref": [{"type": "zarr", "path": "./s0"}]
               },
               ...
             ]
@@ -961,23 +928,19 @@ Coordinate systems and transformations can be stored in two distinct locations:
     {
       "type": "translation",
       "translation": [0, 0, 100],
-      "input": {
-        // references coordinate system 'physical' defined in image_1
-        "type": "coordinate_system",
-        "ref": "000005",
-        "path": {"type": "zarr", "format": "relative", "href": "./image_1"}
-      },
+      // references coordinate system 'physical' defined in image_1
+      "input": [{"type": "zarr", "path": "./image_1"}, {"type": "id", "id": "000005"}],
       // references coordinate system 'world' defined in the same document
-      "output": "000002"
+      "output": [{"type": "id", "id": "000002"}]
     }
   ]
 }
 ```
 
 In a change from RFC-5, coordinate systems are referenced by ID and not by name.
-Each `input` and `output` is a [`Reference`](#reference-interface).
-A coordinate system that is declared in the same document is referenced by its ID as a string.
-A coordinate system that is declared in another document is referenced with an object reference that names the type of the target (`coordinate_system`), its ID in the `ref` field, and the `path` of the document.
+Each `input` and `output` is a [locator](#locator-interface) that references a declaration.
+A coordinate system that is declared in the same document is referenced with a locator that consists of a single `id` step.
+A coordinate system that is declared in another document is referenced with a locator whose steps first locate that document and then select the coordinate system with an `id` step.
 
 ```jsonc
 {
@@ -1002,30 +965,14 @@ A coordinate system that is declared in another document is referenced with an o
             {
               "type": "translation",
               "translation": [0, 0, 100],
-              "input": {
-                "type": "coordinate_system",
-                "ref": "000005",
-                "path": {
-                  "type": "zarr",
-                  "format": "relative",
-                  "href": "./tile_0.zarr"
-                }
-              },  // references coordinate system "physical" defined in tile_0
-              "output": "000002"  // references coordinate system "world" defined in same node
+              "input": [{"type": "zarr", "path": "./tile_0.zarr"}, {"type": "id", "id": "000005"}],  // references coordinate system "physical" defined in tile_0
+              "output": [{"type": "id", "id": "000002"}]  // references coordinate system "world" defined in same node
             },
             {
               "type": "translation",
               "translation": [100, 0, 0],
-              "input": {
-                "type": "coordinate_system",
-                "ref": "000006",
-                "path": {
-                  "type": "zarr",
-                  "format": "relative",
-                  "href": "./tile_1.zarr"
-                }
-              },  // references coordinate system "physical" defined in tile_1
-              "output": "000002"  // references coordinate system "world" defined in same node
+              "input": [{"type": "zarr", "path": "./tile_1.zarr"}, {"type": "id", "id": "000006"}],  // references coordinate system "physical" defined in tile_1
+              "output": [{"type": "id", "id": "000002"}]  // references coordinate system "world" defined in same node
             }
           ]
         }
@@ -1035,21 +982,13 @@ A coordinate system that is declared in another document is referenced with an o
           "type": "multiscale",
           "id": "000003",
           "name": "Tile 0",
-          "path": {
-            "type": "zarr",
-            "format": "relative",
-            "href": "./tile_0.zarr"
-          }
+          "ref": [{"type": "zarr", "path": "./tile_0.zarr"}]
         },
         {
           "type": "multiscale",
           "id": "000004",
           "name": "Tile 1",
-          "path": {
-            "type": "zarr",
-            "format": "relative",
-            "href": "./tile_1.zarr"
-          }
+          "ref": [{"type": "zarr", "path": "./tile_1.zarr"}]
         }
       ]
     }
@@ -1095,33 +1034,33 @@ The `Coordinate Transformation` objects have the following fields:
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"type"` | string | yes | Value MUST be a valid coordinate transform type, as defined in RFC-5. |
-| `"input"` | string or object | yes | Value MUST be a [`Reference`](#reference-interface) to the input of the transformation. |
-| `"output"` | string or object | yes | Value MUST be a [`Reference`](#reference-interface) to the output of the transformation. |
+| `"input"` | array | yes | Value MUST be a [locator](#locator-interface) that locates the input of the transformation. |
+| `"output"` | array | yes | Value MUST be a [locator](#locator-interface) that locates the output of the transformation. |
 
 Additional fields MAY be added as required by the transform type.
 
 The `type` field of a `Coordinate Transformation` is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
 
-Depending on the context, the `input` and `output` references point to objects of different types:
+Depending on the context, the `input` and `output` locators locate objects of different types:
 
 | Context | `input` | `output` |
 | - | - | - |
-| **scene** | `"000002"` or `{"type": "coordinate_system", "path": {..., "href": "./imageA"}, "ref": "000005"}` | `"000003"` or `{"type": "coordinate_system", "path": {..., "href": "./imageB"}, "ref": "000006"}` |
-| **Multiscale > coordinateTransformations** | `"000001"` (the enclosing multiscale) | `"000002"` |
+| **scene** | `[{"type": "id", "id": "000002"}]` or `[{"type": "zarr", "path": "./imageA"}, {"type": "id", "id": "000005"}]` | `[{"type": "id", "id": "000003"}]` or `[{"type": "zarr", "path": "./imageB"}, {"type": "id", "id": "000006"}]` |
+| **Multiscale > coordinateTransformations** | `[{"type": "id", "id": "000001"}]` (the enclosing multiscale) | `[{"type": "id", "id": "000002"}]` |
 
 **Multiscale > coordinateTransformations**: In the context of multiscales transformations, the following requirements apply:
-- The `input` field MUST be a reference of type `multiscale` to the enclosing [`multiscale` node](#multiscale-node-type).
+- The `input` field MUST be a locator that locates the enclosing [`multiscale` node](#multiscale-node-type).
   It stands for the highest resolution level in the `data` field of the multiscale.
   Lower resolution levels are related to the highest-resolution one by their [downsampling transformations](#downsampling-transformation-interface).
-- The `output` field MUST be a reference of type `coordinate_system` to a coordinate system in the `coordinateSystems` field of the multiscale.
-- The `output` fields of all transformations MUST reference the same coordinate system.
-- Both references SHOULD be strings.
+- The `output` field MUST be a locator that locates a coordinate system in the `coordinateSystems` field of the multiscale.
+- The `output` fields of all transformations MUST locate the same coordinate system.
+- Both locators SHOULD consist of a single `id` step.
 
 **Node/Multiscales > scene > coordinateTransformations**:
 In the context of node-level transformations between different multiscales, the following requirements apply:
-- The `input` and `output` fields MUST be references of type `coordinate_system`.
-- If the referenced coordinate system is declared in the same metadata document, the reference SHOULD be a string.
-- If the referenced coordinate system is declared in a different metadata document, the reference MUST be an object with a `path` field.
+- The `input` and `output` fields MUST be locators that locate the corresponding coordinate systems.
+- If the referenced coordinate system is declared in the same metadata document, the locator SHOULD consist of a single `id` step.
+- If the referenced coordinate system is declared in a different metadata document, the locator MUST contain steps that locate that document before the final `id` step.
 
 ##### `Downsampling Transformation` interface
 
@@ -1225,7 +1164,7 @@ An extension point is a `type` field within an object where (1) the value of the
 
 At such an extension point, a custom type may be used by specifying its identifier in the `type` field, in lieu of one of the values allowed by the specification. The custom type, as defined by the extension it belongs to, will then dictate how the object is to be interpreted.
 
-For example, the [`Path` interface](#path-interface) proposed by this very RFC has an extension point: it has a `type` field defined as accepting two values (`zarr` and `json`); the value dictates how the entire `Path` object is to be interpreted; and the specification explicitly states it is an extension point. An extension could then define a new, custom type of `Path` object.
+For example, the [locator steps](#locator-step-interface) proposed by this very RFC have an extension point: a step has a `type` field defined as accepting four values (`relative`, `zarr`, `json` and `id`); the value dictates how the entire step object is to be interpreted; and the specification explicitly states it is an extension point. An extension could then define a new, custom type of locator step.
 
 ### Extension manifest
 
@@ -1289,9 +1228,10 @@ Writers SHOULD set `mustUnderstand: true` for a given extension only when ignori
 
 ### Examples
 
-#### Extending the `Path` interface
+#### A custom locator step
 
-This example illustrates an extension with ID `https://ngff.example.org/omero/` that adds a custom type of `Path` that points to an image on an OMERO server rather than to a file.
+This example illustrates an extension with ID `https://ngff.example.org/omero/` that adds a custom type of locator step that points to an image on an OMERO server rather than to a file.
+The step does not depend on a previous step, so it is the first step of the locator. It resolves to the metadata document of the OMERO image.
 
 ```jsonc
 {
@@ -1314,25 +1254,27 @@ This example illustrates an extension with ID `https://ngff.example.org/omero/` 
         ],
         "content": {
             "type": "collection",
-            "id": "000003"
+            "id": "000003",
             "nodes": [
                 {
                     "name": "original-acquisition",
                     "type": "multiscale",
                     "id": "000001",
-                    "path": {
-                        "type": "https://ngff.example.org/omero/OMEROPath",
-                        "href": "https://omero.example.org/webclient/?show=image-48213",
-                        "host": "omero.example.org",
-                        "port": 4064,
-                        "imageId": 48213
-                    }
+                    "ref": [
+                        {
+                            "type": "https://ngff.example.org/omero/OMEROImage",
+                            "url": "https://omero.example.org/webclient/?show=image-48213",
+                            "host": "omero.example.org",
+                            "port": 4064,
+                            "imageId": 48213
+                        }
+                    ]
                 },
                 {
                     "name": "segmentation",
                     "type": "multiscale",
                     "id": "000002",
-                    "path": {"type": "zarr", "format": "relative", "href": "./segmentation"}
+                    "ref": [{"type": "zarr", "path": "./segmentation"}]
                 }
             ]
         }
@@ -1345,14 +1287,14 @@ The JSON-Schema for that extension could be:
 ```jsonc
 {
     "$defs": {
-        "OMEROPath": {
-            "description": "A Path that points to an image on an OMERO server.",
+        "OMEROImage": {
+            "description": "A locator step that points to an image on an OMERO server.",
             "properties": {
                 "type": {
                     "description": "The object's type",
                     "type": "string"
                 },
-                "href": {
+                "url": {
                     "description": "Full URL to the image.",
                     "type": "string"
                 },
@@ -1372,7 +1314,7 @@ The JSON-Schema for that extension could be:
             },
             "required": [
                 "type",
-                "href",
+                "url",
                 "host",
                 "imageId"
             ],
@@ -1393,13 +1335,13 @@ imports:
     - linkml:types
 default_range: string
 classes:
-    OMEROPath:
-        description: A Path that points to an image on an OMERO server.
+    OMEROImage:
+        description: A locator step that points to an image on an OMERO server.
         attributes:
             type:
                 description: The object’s type.
                 required: true
-            href:
+            url:
                 description: Full URL to the image.
                 range: uri
                 required: true
@@ -1469,12 +1411,10 @@ In this example, a `https://ngff.example.com/transforms/` extension defines a cu
                     "coordinateTransformations": [
                         {
                             "type": "https://ngff.example.com/transforms/ThinPlateSpline",
-                            "input": "000002",
-                            "output": "000003",
+                            "input": [{"type": "id", "id": "000002"}],
+                            "output": [{"type": "id", "id": "000003"}],
                             "controlPoints": {
-                                "type": "zarr",
-                                "format": "relative",
-                                "href": "./tps/control_points"
+                                "ref": [{"type": "zarr", "path": "./tps/control_points"}]
                             },
                             "regularization": 0.01
                         }
@@ -1530,7 +1470,7 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
                     "name": "nuclei",
                     "type": "multiscale",
                     "id": "000002",
-                    "path": {"type": "zarr", "format": "relative", "href": "./nuclei"},
+                    "ref": [{"type": "zarr", "path": "./nuclei"}],
                     "traits": [
                         {
                             "type": "https://viewer-a.example.com/settings/Layer",
@@ -1569,8 +1509,10 @@ The following table recapitulates the currently defined built-in types along wit
 | - | - | - | - |
 | `collection` | Node (inline node or node reference) | Core type | This RFC |
 | `multiscale` | Node (inline node or node reference) | Core type | This RFC |
-| `zarr` | Path | Core type | This RFC |
-| `json` | Path | Core type | This RFC |
+| `relative` | Locator Step | Core type | This RFC |
+| `zarr` | Locator Step | Core type | This RFC |
+| `json` | Locator Step | Core type | This RFC |
+| `id` | Locator Step | Core type | This RFC |
 | `scene` | Trait | Core type | This RFC |
 | `index` | Axis | Core type | RFC-5 |
 | `space` | Axis | Core type | RFC-5 |
@@ -1753,11 +1695,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
       "id": "000001",
       "data": [
         {
-          "path": {
-            "type": "zarr",
-            "format": "relative",
-            "href": "./s0"
-          }
+          "ref": [{"type": "zarr", "path": "./s0"}]
         }
       ],
       "coordinateSystems": [
@@ -1785,18 +1723,10 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
       "id": "000001",
       "data": [
         {
-          "path": {
-            "type": "zarr",
-            "format": "relative",
-            "href": "./s0"
-          }
+          "ref": [{"type": "zarr", "path": "./s0"}]
         },
         {
-          "path": {
-            "type": "zarr",
-            "format": "relative",
-            "href": "./s1"
-          },
+          "ref": [{"type": "zarr", "path": "./s1"}],
           "downsamplingTransformations": [
             {"type": "scale", "scale": [1, 2, 2]},
             {"type": "translation", "translation": [0, 0.5, 0.5]}
@@ -1815,8 +1745,8 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
         {
           "type": "scale",
           "scale": [0.9, 0.45, 0.45],
-          "input": "000001",
-          "output": "000002"
+          "input": [{"type": "id", "id": "000001"}],
+          "output": [{"type": "id", "id": "000002"}]
         }
       ]
     }
@@ -1839,11 +1769,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
                 "name": "raw",
                 "type": "multiscale",
                 "id": "000002",
-                "path": {
-                  "type": "zarr",
-                  "format": "relative",
-                  "href": "./raw",
-                },
+                "ref": [{"type": "zarr", "path": "./raw"}],
                 "traits": [
                     {
                         "type": "example-viewer.org/ngff/settings",
@@ -1858,11 +1784,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
                   "name": "nested_collection",
                   "type": "collection",
                   "id": "000003",
-                  "path": {
-                    "type": "json",
-                    "format": "relative",
-                    "href": "./nested_collection.json"
-                  }
+                  "ref": [{"type": "relative", "path": "./nested_collection.json"}, {"type": "json"}]
               }, ...
             ]
         }
@@ -1889,11 +1811,7 @@ Multiscales are always included with node references, also within an inline nest
                 "name": "raw",
                 "id": "000002",
                 "type": "multiscale",
-                "path": {
-                  "type": "zarr",
-                  "format": "relative",
-                  "href": "./raw"
-                }
+                "ref": [{"type": "zarr", "path": "./raw"}]
               },
               {
                 "name": "segmentations",
@@ -1904,21 +1822,13 @@ Multiscales are always included with node references, also within an inline nest
                     "name": "nuclei",
                     "id": "000004",
                     "type": "multiscale",
-                    "path": {
-                      "type": "zarr",
-                      "format": "relative",
-                      "href": "./segmentations/nuclei"
-                    }
+                    "ref": [{"type": "zarr", "path": "./segmentations/nuclei"}]
                   },
                   {
                     "name": "cells",
                     "id": "000005",
                     "type": "multiscale",
-                    "path": {
-                      "type": "zarr",
-                      "format": "relative",
-                      "href": "./segmentations/cells"
-                    }
+                    "ref": [{"type": "zarr", "path": "./segmentations/cells"}]
                   }
                 ]
               }
@@ -2088,11 +1998,11 @@ Internal references (e.g., for `input`, `output`, `source`) would use proper JSO
 
 The core problem with JSON-LD for this RFC is that it is based on IRIs, which makes path-based references difficult.
 Standard JSON-LD linking does not support relative paths (e.g., `./image.zarr`) or file system paths.
-It also does not support the typed path mechanism—distinguishing between `zarr` and `json` path types—that is a central part of this RFC.
-This would force a hybrid approach where the `Path` interface uses JSON-LD syntax (`@type`) but does not conform to JSON-LD semantics.
+It also does not support typed locator steps—distinguishing between `zarr` and `json` steps—that are a central part of this RFC.
+This would force a hybrid approach where the `ref` locators use JSON-LD syntax (`@type`) but does not conform to JSON-LD semantics.
 
 Such a hybrid approach introduces its own complexity.
-Users familiar with JSON-LD would expect standard linking to work, but our custom `Path` mechanism is not standard JSON-LD.
+Users familiar with JSON-LD would expect standard linking to work, but our custom `ref` locator mechanism is not standard JSON-LD.
 Generic JSON-LD processors would not understand the custom path mechanism and would not be able to fully process the metadata.
 The benefit of reusing existing JSON-LD tooling would thus be largely negated.
 
@@ -2383,11 +2293,22 @@ from the Geo Community https://stacindex.org/ https://stacspec.org/
 
 ### Separate declaration and reference keys
 
-Several existing formats use different keys for declaring an object and for referring to it, as the [declarations](#declaration-interface) and [references](#reference-interface) in this RFC do:
+Several existing formats use different keys for declaring an object and for referring to it, as the [declarations](#declaration-interface) and [locators](#locator-interface) in this RFC do:
 
 - **[OME-XML](https://www.openmicroscopy.org/Schemas/)** declares objects with an `ID` attribute (e.g. `<Image ID="Image:0">`) and refers to them with dedicated `…Ref` elements (e.g. `<ImageRef ID="Image:0"/>`).
 - **[FHIR](https://hl7.org/fhir/references.html)** declares resources with an `id` and refers to them with a `Reference` data type whose `reference` field names the type and ID of the target (e.g. `"reference": "Patient/123"`).
 - **[STAC](https://github.com/radiantearth/stac-spec)** declares catalogs, collections and items with an `id` and links between them with link objects that carry an `href` and a `rel` describing the relationship.
+
+### Locators and URL pipelines
+
+The [`Locator` interface](#locator-interface) builds on the [URL pipeline specification](https://github.com/jbms/url-pipeline) by Jeremy Maitin-Shephard ([`jbms`](https://github.com/jbms)).
+URL pipelines introduced the core idea: a location is a chain of steps (e.g. `https://…|zip:…|zarr3:…`), each resolved relative to the result of the previous one, and new kinds of steps can be added without changing the syntax.
+
+Chris Barnes ([`clbarnes`](https://github.com/clbarnes)) adapted this idea to OME-Zarr metadata in a [proposal for links and references between OME-Zarr nodes and metadata](https://forum.image.sc/t/2026-ome-zarr-hackathon-zurich-links-references-between-ome-zarr-nodes-and-metadata/123084), made at the 2026 OME-Zarr hackathon in Zurich:
+the steps become typed JSON objects, and step types are an extension point.
+
+This RFC does not use URL pipelines directly. Locators are not limited to strings, and JSON is better at expressing structured data,
+e.g. steps with several fields or fields defined by extensions, which can be validated with JSON Schema.
 
 ### BIDS
 https://direct.mit.edu/imag/article/doi/10.1162/imag_a_00103/119672/The-Past-Present-and-Future-of-the-Brain-Imaging
@@ -2563,7 +2484,7 @@ The collections mechanism is a possibility for extending OME-Zarr in a backwards
 Future additions include:
 
 - Additional node types, such as tables, meshes
-- Additional path formats, such as S3 URLs
+- Additional locator step types, such as S3 URLs or files within zip archives
 - A `source` trait on any node ("derived from"), and a node type for data that is not OME-Zarr (a path, possibly into an archive, and the data's own coordinate systems), so derived images can name what they came from across the format boundary (user stories 3, 9, 11)
 - Traits stating the extent of a node per resolution level and whether absent chunks are unwritten or fill, so sparse and sub-region images render correctly (user story 11)
 - A rule that a node's `id` is the identifier a provenance record (such as the `provenance:` Zarr convention) uses for it, so that process history and node relationships can be joined (user story 11)
@@ -2572,10 +2493,6 @@ Within the collections proposal, there are also opportunities for standardizing 
 
 - Rendering state
 - Expressing relationships between nodes in a collection
-
-Future work:
-
-- Implementing the [URL pipeline specification](https://github.com/jbms/url-pipeline) proposed by Jeremy Maitin-Shephard
 
 ### Extensibility
 
@@ -2690,14 +2607,14 @@ Most RFCs will not need to consider all the following issues. They are included 
 
 ### Security
 
-This proposal allows collection metadata to reference other metadata documents through `Path` objects.
-The core of this RFC only defines the `relative` path format, which introduces the security considerations below that implementations MUST address.
+This proposal allows collection metadata to reference other metadata documents through `ref` locators.
+The core of this RFC only defines locator steps that resolve relative paths, which introduces the security considerations below that implementations MUST address.
 
 **Path traversal.** Relative paths (e.g. `../../sensitive/data`) may be used to reference files outside the intended storage scope.
 Implementations SHOULD validate that resolved paths remain within an expected root directory or storage namespace, and MUST NOT follow paths that escape a defined sandbox without explicit user consent.
 
 **Resource exhaustion.** Cyclic or very deeply nested paths may cause implementations to issue an unbounded number of requests.
-Implementations MUST detect cycles as described in [Path resolution](#rfcs:rfc8:path-interface-resolution) and MAY limit the depth to which they resolve nested paths.
+Implementations MUST detect cycles as described in [Locator resolution](#rfcs:rfc8:locator-interface-resolution) and MAY limit the depth to which they resolve nested locators.
 
 <!--
 What impact will this proposal have on security? Does the proposal require a
