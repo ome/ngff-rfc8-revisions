@@ -189,7 +189,6 @@ illustrating individual aspects of the proposal, e.g.:
             "data": [
               {
                 "name": "s0",
-                "type": "array",
                 "path": {
                   "type": "zarr",
                   "format": "relative",
@@ -210,6 +209,8 @@ the use cases described in the Background are provided later in the document.
 
 This RFC uses the following terms:
 
+- **Object**: a JSON object, i.e. an unordered set of key-value pairs (also called a dictionary or map).
+- **Field**: a key-value pair of an object. The field name is the key; the field value is the value.
 - **Interface**: a role an object plays in the document, plus the fields that every object in that role has.
   A field is typed by an interface and accepts any object that conforms to it.
   Examples are `Node`, `Trait`, `Axis`, `Coordinate Transformation`, `Path` and `Reference`.
@@ -217,7 +218,7 @@ This RFC uses the following terms:
   (elsewhere also called a type discriminator or internal type tag).
   The type decides which further fields exist and what they mean.
   For example, `collection` and `multiscale` are types of `Node`, `space` is a type of `Axis` and `affine` is a type of `Coordinate Transformation`.
-- **Extension point**: an interface whose `type` field is open, so that extensions can add custom types named by a URI (see [Extension points](#extension-points)).
+- **Extension point**: an interface whose `type` field is open, so that extensions can add custom types (see [Extension points](#extension-points)).
   Readers that do not know a custom type still know the fields that the interface defines.
 
 Interfaces can build on each other.
@@ -482,9 +483,9 @@ Objects that implement `Node` have the following fields:
 ##### Field: `type`
 
 The `type` field of a `Node` defines its structure and semantics, including any additional fields it might have.
-Additional functionality of a node can be expressed through its [traits](#trait-interface).
-This RFC defines two node types: [`collection`](#collection-node-type) and [`multiscale`](#multiscale-node-type).
-The [`array`](#array-resolution-level) type is not a node type: `array` objects are stored in the `data` field of a `multiscale` node.
+Additional functionality of a `Node` can be expressed through its [traits](#trait-interface).
+This RFC defines two `Node` types: [`collection`](#collection-node-type) and [`multiscale`](#multiscale-node-type).
+Resolution levels are not `Node`s: they are stored as [multiscale array objects](#multiscale-array-resolution-level) in the `data` field of a `multiscale` node.
 
 The `type` field of a `Node` is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
 
@@ -711,21 +712,19 @@ If `"path"` is present, the document it resolves to MUST have a root node of typ
 ```
 
 (rfcs:rfc8:array-node)=
-#### `array` (resolution level)
+#### Multiscale Array (resolution level)
 
-An `array` object represents one resolution level of an OME-Zarr multiscale image.
-This type replaces the `dataset` metadata defined in the previous versions of the OME-Zarr specification.
+A multiscale array object represents one resolution level of an OME-Zarr multiscale image.
+Multiscale array objects replace the `dataset` metadata defined in the previous versions of the OME-Zarr specification.
 
-`array` objects are not nodes: they cannot appear in a `nodes` array and cannot be the `content` of an [OME-Zarr envelope](#ome-zarr-envelope).
+Multiscale array objects are not nodes: they cannot appear in a `nodes` array and cannot be the `content` of an [OME-Zarr envelope](#ome-zarr-envelope).
 Instead, they are stored in the `data` field of a [`multiscale` node](#multiscale-node-type), which is a leaf node.
-`array` is the only type allowed in the `data` field, and that `type` field is not an extension point.
 
 (rfcs:rfc8:array-node-schema)=
 ##### Schema
 
 | Field | Type | Required? | Notes |
 | - | - | - | - |
-| `"type"` | string | yes | Value MUST be `"array"`. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
 | `"path"` | object | no | Value MUST be a `Path` object. |
 | `"downsamplingTransformations"` | array | no | Value MUST be an array of [`Downsampling Transformation`](#downsampling-transformation-interface) objects, from this resolution level to the highest-resolution level. |
@@ -733,12 +732,12 @@ Instead, they are stored in the `data` field of a [`multiscale` node](#multiscal
 (rfcs:rfc8:array-node-field-downsamplingTransformations)=
 ##### Field: `downsamplingTransformations`
 
-`array` objects other than the highest-resolution object MUST have a `downsamplingTransformations` field, which
+Multiscale array objects other than the highest-resolution object MUST have a `downsamplingTransformations` field, which
 - is an array of objects that conform to the [`Downsampling Transformation` interface](#downsampling-transformation-interface).
 - contains and only contains either a single `scale` transformation, or a `scale` transformation followed by a `translation` transformation.
 
 The `input` and `output` of these transformations are implicit:
-the `input` is the `array` object itself, and the `output` is the highest-resolution `array` object in the `data` field of the enclosing `multiscale` node.
+the `input` is the multiscale array object itself, and the `output` is the highest resolution level in the `data` field of the enclosing `multiscale` node.
 
 ```jsonc
 {
@@ -752,7 +751,6 @@ the `input` is the `array` object itself, and the `output` is the highest-resolu
       "coordinateTransformations": [...],
       "data": [
         {
-          "type": "array",
           "path": {
             "type": "zarr",
             "format": "relative",
@@ -760,7 +758,6 @@ the `input` is the `array` object itself, and the `output` is the highest-resolu
           }
         },
         {
-          "type": "array",
           "path": {
             "type": "zarr",
             "format": "relative",
@@ -782,7 +779,7 @@ the `input` is the `array` object itself, and the `output` is the highest-resolu
 
 A `multiscale` node represents an OME-Zarr multiscale image.
 This type replaces the multiscale metadata defined in the previous versions of the OME-Zarr specification.
-A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels are [`array` objects](#array-resolution-level) stored in its `data` field.
+A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels are stored as [multiscale array objects](#multiscale-array-resolution-level) in its `data` field.
 
 (rfcs:rfc8:multiscale-node-schema)=
 ##### Schema
@@ -792,7 +789,7 @@ A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels
 | `"type"` | string | yes | Value MUST be `"multiscale"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"data"` | array | no | Value MUST be an array of [`array`](#array-resolution-level) objects. |
+| `"data"` | array | no | Value MUST be an array of [multiscale array](#multiscale-array-resolution-level) objects. |
 | `"path"` | object | no | Value MUST be a `Path` object. |
 | `"coordinateSystems"` | array | yes | Value MUST be an array of [`coordinate_system`](#coordinate_system-declaration-type) objects. |
 | `"coordinateTransformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects, the output of which MUST be present in the `coordinateSystems` array. |
@@ -813,7 +810,6 @@ If `"path"` is present, the document it resolves to MUST have a root node of typ
             "data": [
               {
                 "name": "s0",
-                "type": "array",
                 "path": {
                   "type": "zarr",
                   "format": "relative",
@@ -993,8 +989,8 @@ Depending on the context, the `input` and `output` references point to objects o
 
 **Multiscale > coordinateTransformations**: In the context of multiscales transformations, the following requirements apply:
 - The `input` field MUST be a reference of type `multiscale` to the enclosing [`multiscale` node](#multiscale-node-type).
-  It stands for the highest-resolution `array` object in the `data` field of the multiscale.
-  Lower-resolution `array` objects are related to the highest-resolution one by their [downsampling transformations](#downsampling-transformation-interface).
+  It stands for the highest resolution level in the `data` field of the multiscale.
+  Lower resolution levels are related to the highest-resolution one by their [downsampling transformations](#downsampling-transformation-interface).
 - The `output` field MUST be a reference of type `coordinate_system` to a coordinate system in the `coordinateSystems` field of the multiscale.
 - The `output` fields of all transformations MUST reference the same coordinate system.
 - Both references SHOULD be strings.
@@ -1007,7 +1003,7 @@ In the context of node-level transformations between different multiscales, the 
 
 ##### `Downsampling Transformation` interface
 
-A downsampling transformation relates a lower-resolution `array` object to the highest-resolution `array` object of the same multiscale.
+A downsampling transformation relates a lower resolution level to the highest resolution level of the same multiscale.
 It is a constrained version of the [`Coordinate Transformation` interface](#coordinate-transformation-interface):
 its `input` and `output` are implicit, and only the `scale` and `translation` types are allowed.
 
@@ -1026,10 +1022,10 @@ The `type` field of a `Downsampling Transformation` is not an extension point.
 A `downsamplingTransformations` array MUST contain exactly one `"scale"` transformation, which MAY be followed by exactly one `"translation"` transformation.
 The translation accounts for the offset of the origin pixel due to the downsampling grid.
 
-The downsampling transformations of an `array` object can be cast into a coordinate transformation by adding the implicit fields:
+The downsampling transformations of a multiscale array object can be cast into a coordinate transformation by adding the implicit fields:
 
-- The `input` is the array coordinate system of the `array` object that contains the transformations.
-- The `output` is the array coordinate system of the highest-resolution `array` object in the `data` field of the enclosing `multiscale` node.
+- The `input` is the array coordinate system of the multiscale array object that contains the transformations.
+- The `output` is the array coordinate system of the highest resolution level in the `data` field of the enclosing `multiscale` node.
 - A single `scale` is cast into a `scale` transformation.
   A `scale` followed by a `translation` is cast into a `sequence` transformation that applies them in that order.
 
@@ -1048,11 +1044,6 @@ The `scene` trait MUST be an object with the following fields:
 A `scene` metadata object can be defined in the `traits` of a collection to enrich the collection with spatial information of the nodes within the collection.
 The `scene` trait allows to clearly distinguish between the spatial information pertaining to an individual multiscale image (which is stored in the `coordinateSystems` and `coordinateTransformations` fields of the multiscale node)
 and the spatial information pertaining to the collection of images (which is stored in the `scene` trait of the collection).
-
-<!--
-These "core types" could become concrete extensions
-under Damien's proposal
--->
 
 ## Extensions
 
@@ -1459,7 +1450,6 @@ The following table recapitulates the currently defined built-in types along wit
 | `zarr` | Path | Core type | This RFC |
 | `json` | Path | Core type | This RFC |
 | `scene` | Trait | Core type | This RFC |
-| `array` | — (only type of the multiscale `data` entries; not an extension point) | Core type | This RFC |
 | `index` | Axis | Core type | RFC-5 |
 | `space` | Axis | Core type | RFC-5 |
 | `time` | Axis | Core type | RFC-5 |
@@ -1641,7 +1631,6 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
       "id": "000001",
       "data": [
         {
-          "type": "array",
           "path": {
             "type": "zarr",
             "format": "relative",
@@ -1674,7 +1663,6 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
       "id": "000001",
       "data": [
         {
-          "type": "array",
           "path": {
             "type": "zarr",
             "format": "relative",
@@ -1682,7 +1670,6 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
           }
         },
         {
-          "type": "array",
           "path": {
             "type": "zarr",
             "format": "relative",
@@ -1780,7 +1767,6 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
                 "data": [
                   {
                     "name": "raw_0",
-                    "type": "array",
                     "path": {
                       "type": "zarr",
                       "format": "relative",
@@ -1904,8 +1890,8 @@ For reading, implementations SHOULD parse the metadata as available to the imple
 ### New Multiscale/Array metadata
 
 In an effort to unify the existing and new collection types of OME-Zarr, the Multiscale metadata has been changed to use the same Node interface as collections.
-Still, it is a specialized node type because of its prevalence and its semantic requirements with regards to the `array` objects in its `data` field.
-Unlike a `collection`, a `multiscale` node is a leaf node: its `data` field contains `array` objects, which are not nodes themselves.
+Still, it is a specialized node type because of its prevalence and its semantic requirements with regards to the multiscale array objects in its `data` field.
+Unlike a `collection`, a `multiscale` node is a leaf node: its `data` field contains multiscale array objects, which are not nodes themselves.
 A node type for images that only contain a single resolution level is deferred to a sub-RFC.
 
 These changes are breaking changes to the core of the OME-Zarr specification.
@@ -2658,7 +2644,7 @@ v2 addresses the first round of comments, Damien Goutte-Gattat's extensibility p
 | `version` | Required on a node used as the root of the `ome` key | Required on the root node only; listed in the node schemas |
 | References | `{"id": …}` | `{"type": …, "ref": …}` with an optional `path`, or a plain ID string where the field fixes the target type |
 | Paths | `{"type": "zarr", "path": …}` | `{"type": "zarr", "format": "relative", "href": …}` |
-| Multiscale layout | `singlescale` child nodes | `data` list of `array` objects with `downsamplingTransformations` |
+| Multiscale layout | `singlescale` child nodes | `data` list of multiscale array objects with `downsamplingTransformations` |
 | Consolidated metadata | — | Non-normative section: an optional cache for IO performance |
 | HCS, labels, `bioformats2raw.layout`, remote references, snake_case, singlescale, legacy multiscales | In RFC-8 or not covered | Deferred to sub-RFCs |
 
