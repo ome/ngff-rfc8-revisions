@@ -319,7 +319,7 @@ The revision discussions favoured always referencing multiscales by path (one so
 
 - The 0.6 `multiscales` array is replaced by a single multiscale per node.
 - **`coordinateSystems`** sit directly on the multiscale node, each with `"type": "coordinate_system"` and an `id`.
-- **`data`** replaces 0.6 `datasets` and the round-1 singlescale child nodes. It lists **`array`** objects, one per resolution level, each with `"type": "array"`, an optional `name` and a path object. Array objects are not declarations and have no `id`.
+- **`data`** replaces 0.6 `datasets` and the round-1 singlescale child nodes. It lists **multiscale array** objects, one per resolution level, each with an optional `name` and a path object; they have no `type` field. Array objects are not declarations and have no `id`.
 - **`coordinateTransformations`** on the multiscale map the highest-resolution array into a coordinate system:
   - `input` MUST reference the enclosing multiscale (type `multiscale`), standing for its highest-resolution array.
   - `output` MUST reference a coordinate system in the multiscale's `coordinateSystems`, and all transformations MUST have the same `output`.
@@ -375,11 +375,9 @@ Multiscale, `raw/zarr.json`:
     ],
     "data": [
       {
-        "type": "array",
         "path": { "type": "zarr", "format": "relative", "href": "./s0" }
       },
       {
-        "type": "array",
         "path": { "type": "zarr", "format": "relative", "href": "./s1" },
         "downsamplingTransformations": [
           { "type": "scale", "scale": [1, 2, 2] },
