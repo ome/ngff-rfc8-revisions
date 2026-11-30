@@ -256,11 +256,14 @@ OME-Zarr specification.
 Locators locate any referenceable object in OME-Zarr metadata, whether it is declared in the same metadata document or in another one,
 e.g. [nodes](#node-interface), coordinate systems and the Zarr arrays of [multiscale array objects](#multiscale-array-resolution-level).
 A locator is stored in the `ref` field of a node or a multiscale array object, or directly as the value of a field that references a declaration, such as the `input` and `output` of a coordinate transformation.
+Locators may also be present in extension-defined traits and types.
+A field whose value is a locator is called a locator field.
+Extensions that define locator fields SHOULD name them `ref`; context-specific names, such as the `input` and `output` of a coordinate transformation, MAY be used where they make the field's role clearer.
 See [Locators and URL pipelines](#locators-and-url-pipelines) for prior art.
 
-The value of a `ref` field is a locator: an ordered, non-empty array of locator steps.
+The value of a locator field is a locator: an ordered, non-empty array of locator steps.
 The steps form a pipeline: each step resolves relative to the result of the previous step.
-The first step resolves relative to the metadata document that contains the `ref` field.
+The first step resolves relative to the metadata document that contains the locator field.
 
 (rfcs:rfc8:locator-interface-example)=
 ##### Example
@@ -292,7 +295,7 @@ More examples:
 A locator MUST be a non-empty array of [`Locator Step`](#locator-step-interface) objects.
 The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type) of the `Locator Step` interface.
 
-The `id` step MAY be left out if the other steps locate a metadata document and its root node is to be referenced.
+The `id` step MAY be left out if the other steps locate a metadata document and its root node is being referenced.
 A locator that does not end with an `id` step and whose steps result in a metadata document locates the root node of that document, i.e. the `content` of its [OME-Zarr envelope](#ome-zarr-envelope).
 For example, `[{"type": "zarr", "path": "./raw"}]` locates the root node of the Zarr group `./raw`.
 
@@ -343,7 +346,7 @@ This RFC defines four locator step types:
 
 Steps are resolved as follows:
 
-- The current location is initially the location of the metadata document that contains the `ref` field,
+- The current location is initially the location of the metadata document that contains the locator field,
   i.e. the Zarr group whose `zarr.json` contains it, or the directory of the standalone JSON file that contains it.
   The current metadata document is initially that document.
 - A `relative` step changes the current location. It does not read any data.
@@ -912,7 +915,7 @@ Additional fields MAY be added as required by the transform type.
 
 The `type` field of a `Coordinate Transformation` is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
 
-Depending on the context, the `input` and `output` references point to objects of different types:
+Depending on the context, the `input` and `output` locators locate objects of different types:
 
 | Context | `input` | `output` |
 | - | - | - |
@@ -920,18 +923,18 @@ Depending on the context, the `input` and `output` references point to objects o
 | **Multiscale > coordinateTransformations** | `[{"type": "id", "id": "000001"}]` (the enclosing multiscale) | `[{"type": "id", "id": "000002"}]` |
 
 **Multiscale > coordinateTransformations**: In the context of multiscales transformations, the following requirements apply:
-- The `input` field MUST be a reference to the enclosing [`multiscale` node](#multiscale-node-type).
+- The `input` field MUST be a locator that locates the enclosing [`multiscale` node](#multiscale-node-type).
   It stands for the highest resolution level in the `data` field of the multiscale.
   Lower resolution levels are related to the highest-resolution one by their [downsampling transformations](#downsampling-transformation-interface).
-- The `output` field MUST be a reference to a coordinate system in the `coordinateSystems` field of the multiscale.
-- The `output` fields of all transformations MUST reference the same coordinate system.
-- Both references SHOULD consist of a single `id` step.
+- The `output` field MUST be a locator that locates a coordinate system in the `coordinateSystems` field of the multiscale.
+- The `output` fields of all transformations MUST locate the same coordinate system.
+- Both locators SHOULD consist of a single `id` step.
 
 **Node/Multiscales > scene > coordinateTransformations**:
 In the context of node-level transformations between different multiscales, the following requirements apply:
-- The `input` and `output` fields MUST be references to coordinate systems.
-- If the referenced coordinate system is declared in the same metadata document, the reference SHOULD consist of a single `id` step.
-- If the referenced coordinate system is declared in a different metadata document, the reference MUST contain steps that locate that document before the final `id` step.
+- The `input` and `output` fields MUST be locators that locate the corresponding coordinate systems.
+- If the referenced coordinate system is declared in the same metadata document, the locator SHOULD consist of a single `id` step.
+- If the referenced coordinate system is declared in a different metadata document, the locator MUST contain steps that locate that document before the final `id` step.
 
 ##### `Downsampling Transformation` interface
 
