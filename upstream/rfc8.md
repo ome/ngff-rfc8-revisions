@@ -334,7 +334,7 @@ See the [Security](#security) section for guidance on access restrictions.
 (rfcs:rfc8:path-interface-resolution)=
 ##### Path resolution
 
-Resolving a [node reference](#inline-nodes-and-node-references) means loading the document its `path` locates, and, if the root node of that document contains node references, resolving those in turn.
+Resolving a [node reference](#inline-nodes-and-node-references) means loading the document its `path` locates, and, if the content node of that document contains node references, resolving those in turn.
 Resolving node references MUST NOT form a cycle: the `path` of a node reference MUST NOT resolve to a document that contains that node reference, directly or through a chain of other node references.
 Implementations MUST detect cycles and MUST stop resolving and report an error when they encounter one.
 
@@ -502,7 +502,7 @@ Every node type has two forms:
 - An **inline node** stores the node itself.
   It has the fields of the [`Node` interface](#node-interface) and the body fields that its node type defines,
   e.g. `nodes` for a `collection` node, or `data`, `coordinateSystems` and `coordinateTransformations` for a `multiscale` node.
-- A **node reference** includes a node that is stored as the root node of another metadata document, i.e. the `content` of its OME-Zarr envelope.
+- A **node reference** includes a node that is stored as the [content node](#ome-zarr-envelope) of another metadata document.
   It has a `path` field that locates that document and none of the body fields of its node type.
 
 Readers tell the two forms apart by their structure:
@@ -533,7 +533,7 @@ In particular, it MUST NOT contain the body fields of its node type.
 ##### Resolution
 
 Resolving a node reference means loading the document that its `path` locates (see [Path resolution](#path-resolution)).
-The root node of that document is the referenced node.
+The content node of that document is the referenced node.
 It MUST have the same `type` as the node reference, and implementations MUST report an error if it does not.
 
 (rfcs:rfc8:node-references-context)=
@@ -599,7 +599,7 @@ A node reference is not a [`Reference`](#reference-interface), although both poi
 
 - A `Reference` refers to an object by its `id` in the `ref` field. It only identifies the object and MUST NOT carry traits.
 - A node reference conforms to the [`Declaration` interface](#declaration-interface): it declares an entry of a collection with its own `id`, and it may carry a `name` and `traits` for that entry.
-  It locates the referenced node with `path` alone and has no `ref` field, because the referenced node is always the root node of the located document.
+  It locates the referenced node with `path` alone and has no `ref` field, because the referenced node is always the content node of the located document.
 
 (rfcs:rfc8:abstract-structure-traits)=
 #### `Trait` interface
@@ -642,14 +642,14 @@ It holds the document-level fields and a single `Node` in its `content` field.
 | `"extensionManifest"` | array | no | Value MUST be an array of extension objects. MUST be present if the document uses extension-defined custom types. See [Extension manifest](#extension-manifest). |
 | `"content"` | object | yes | Value MUST be a `Node` object. |
 
-The `Node` stored in the `content` field is the root node of the metadata document.
+The `Node` stored in the `content` field is called the content node of the metadata document.
 It MUST be an inline node and has the same schema as any other inline node, e.g. one declared in the `nodes` field of a `collection` node.
 Document-level fields such as `version` and `extensionManifest` are not fields of the `Node` interface,
 so a node can be moved between documents (e.g. by inlining a path-referenced node or splitting a node out into its own document) without adding or removing them.
 
 #### Metadata storage
 
-Each metadata document stores one inline node as its root node, in the `content` field of its [OME-Zarr envelope](#ome-zarr-envelope).
+Each metadata document stores one inline node as its content node, in the `content` field of its [OME-Zarr envelope](#ome-zarr-envelope).
 Nodes stored in other metadata documents are included with [node references](#inline-nodes-and-node-references).
 
 ##### OME-Zarr group
@@ -799,7 +799,7 @@ on a specific file system hierarchy.
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
 This table defines the inline form of a `collection` node, which MUST NOT have a `path` field.
-A `collection` node reference has the fields defined in [Inline nodes and node references](#inline-nodes-and-node-references), and the document it resolves to MUST have a root node of type `collection`.
+A `collection` node reference has the fields defined in [Inline nodes and node references](#inline-nodes-and-node-references), and the document it resolves to MUST have a content node of type `collection`.
 
 Each item of the `nodes` field MUST be one of the following:
 
@@ -808,7 +808,7 @@ Each item of the `nodes` field MUST be one of the following:
 - a node reference of any other node type, e.g. a `multiscale` node reference.
 
 Inline nodes of other node types, such as `multiscale`, MUST NOT appear in a `nodes` field.
-They are only stored as the root node of their own metadata document.
+They are only stored as the content node of their own metadata document.
 
 ```jsonc
 {
@@ -902,7 +902,7 @@ the `input` is the multiscale array object itself, and the `output` is the highe
 A `multiscale` node represents an OME-Zarr multiscale image.
 This type replaces the multiscale metadata defined in the previous versions of the OME-Zarr specification.
 A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels are stored as [multiscale array objects](#multiscale-array-resolution-level) in its `data` field.
-An inline `multiscale` node is always the root node of its own metadata document.
+An inline `multiscale` node is always the content node of its own metadata document.
 Collections include it with a `multiscale` node reference (see [Inline nodes and node references](#inline-nodes-and-node-references)).
 
 (rfcs:rfc8:multiscale-node-schema)=
@@ -919,7 +919,7 @@ Collections include it with a `multiscale` node reference (see [Inline nodes and
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
 
 This table defines the inline form of a `multiscale` node, which MUST NOT have a `path` field.
-A `multiscale` node reference has the fields defined in [Inline nodes and node references](#inline-nodes-and-node-references), and the document it resolves to MUST have a root node of type `multiscale`.
+A `multiscale` node reference has the fields defined in [Inline nodes and node references](#inline-nodes-and-node-references), and the document it resolves to MUST have a content node of type `multiscale`.
 
 ```jsonc
 {
