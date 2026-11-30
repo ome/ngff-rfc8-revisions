@@ -340,7 +340,7 @@ This RFC defines four locator step types:
 | Step type | Fields | Description |
 | - | - | - |
 | `"relative"` | `path` (required) | Moves to the location at the relative `path` from the current location. |
-| `"zarr"` | `path` (optional) | Moves to the location at the relative `path` from the current location, if `path` is present, and opens the Zarr group or array at that location by reading its `zarr.json`. |
+| `"zarr"` | `path` (optional) | Opens the Zarr node at `path` below the current Zarr group, or at the current location if `path` is absent. |
 | `"json"` | – | Reads the current location as a standalone JSON document. |
 | `"id"` | `id` (required) | Selects the declaration with the given `id` in the current metadata document. |
 
@@ -351,6 +351,7 @@ Steps are resolved as follows:
   The current metadata document is initially that document.
 - A `relative` step changes the current location. It does not read any data.
 - A `zarr` step opens a Zarr node and makes it the current location.
+  If `path` is present, the current location MUST be a Zarr group and every level along `path` MUST be a Zarr node with a `zarr.json`.
   Implementations MUST append `zarr.json` to the location to access the metadata of the Zarr node.
   As Zarr uses JSON, the `zarr.json` document MUST be parsed and interpreted as JSON.
   The Zarr node's `zarr.json` becomes the current metadata document.
@@ -371,7 +372,7 @@ Implementations that do not support a step type in a locator MUST NOT attempt to
 (rfcs:rfc8:locator-step-interface-field-path)=
 ##### Field: `path`
 
-The `path` field of the `relative` and `zarr` steps is a relative path from the current location.
+The `path` field of a `relative` step is a relative path from the current location.
 
 - Relative paths follow the relative path notation defined in [IETF RFC1808](https://datatracker.ietf.org/doc/html/rfc1808).
   Briefly, `.` and `..` are used to navigate the hierarchy and the hierarchy is separated by `/`.
@@ -383,6 +384,9 @@ Examples:
 - `../image.ome.zarr`
 - `./registered/em.ome.zarr`
 - `s0`
+
+The `path` of a `zarr` step names child nodes within a Zarr hierarchy and MUST NOT contain `..`.
+To locate a Zarr node outside the current group, use a `relative` step followed by a `zarr` step without `path`.
 
 See the [Security](#security) section for guidance on access restrictions.
 
