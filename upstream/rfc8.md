@@ -306,7 +306,7 @@ Implementations MUST report an error if the `type` of the located declaration is
 (rfcs:rfc8:locator-interface-resolution)=
 ##### Locator resolution
 
-Resolving a [node reference](#inline-nodes-and-node-references) means loading the document its `ref` locates and selecting the located node, i.e. the content node of that document or the node selected by a final `id` step, and, if that node contains node references, resolving those in turn.
+Resolving a [node reference](#node-definitions-and-node-references) means loading the document its `ref` locates and selecting the located node, i.e. the content node of that document or the node selected by a final `id` step, and, if that node contains node references, resolving those in turn.
 Resolving node references MUST NOT form a cycle: the `ref` of a node reference MUST NOT resolve to a document that contains that node reference, directly or through a chain of other node references.
 Implementations MUST detect cycles and MUST stop resolving and report an error when they encounter one.
 
@@ -422,7 +422,7 @@ Every declaration MUST have the following fields:
 
 Additional fields, traits and child nodes of an object are defined on its declaration.
 Everywhere else, the object is referenced with a [locator](#locator-interface).
-A node that is stored in another metadata document is included in a collection with a [node reference](#inline-nodes-and-node-references) instead.
+A node that is stored in another metadata document is included in a collection with a [node reference](#node-definitions-and-node-references) instead.
 A node reference is itself a declaration of an entry in the collection, whose `ref` field holds the locator of the referenced node.
 Declarations are objects with an `id` field and locators are arrays, so that a declaration can always be distinguished from a reference.
 
@@ -450,7 +450,7 @@ several different types of OME-Zarr metadata object and the root only stores
 information used for identifying and referencing the object.
 
 Nodes conform to the [`Declaration` interface](#declaration-interface) and therefore require the `type` and `id` fields.
-Every node is either an inline node or a node reference, see [Inline nodes and node references](#inline-nodes-and-node-references).
+Every node is either a node definition or a node reference, see [Node definitions and node references](#node-definitions-and-node-references).
 The fields below are common to both forms.
 
 (rfcs:rfc8:abstract-structure-node-schema)=
@@ -471,29 +471,29 @@ Objects that implement `Node` have the following fields:
 The `type` field of a `Node` defines its structure and semantics, including any additional fields it might have.
 Additional functionality of a `Node` can be expressed through its [traits](#trait-interface).
 This RFC defines two `Node` types: [`collection`](#collection-node-type) and [`multiscale`](#multiscale-node-type).
-Each `Node` type has an inline form and a reference form, see [Inline nodes and node references](#inline-nodes-and-node-references).
+Each `Node` type can appear as a node definition or a node reference, see [Node definitions and node references](#node-definitions-and-node-references).
 Resolution levels are not `Node`s: they are stored as [multiscale array objects](#multiscale-array-resolution-level) in the `data` field of a `multiscale` node.
 
 The `type` field of a `Node` is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
 
 (rfcs:rfc8:node-references)=
-#### Inline nodes and node references
+#### Node definitions and node references
 
 Every node type has two forms:
 
-- An **inline node** stores the node itself.
+- A **node definition** stores the node itself.
   It has the fields of the [`Node` interface](#node-interface) and the body fields that its node type defines,
   e.g. `nodes` for a `collection` node, or `data`, `coordinateSystems` and `coordinateTransformations` for a `multiscale` node.
 - A **node reference** includes a node that is stored in another metadata document, either as its [content node](#ome-zarr-envelope) or declared within it.
   It has a `ref` field whose [locator](#locator-interface) locates that node, and none of the body fields of its node type.
 
 Readers tell the two forms apart by their structure:
-the `content` of an [OME-Zarr envelope](#ome-zarr-envelope) MUST be an inline node,
-and an object in a `nodes` array is a node reference if it has a `ref` field and an inline node otherwise.
+the `content` of an [OME-Zarr envelope](#ome-zarr-envelope) MUST be a node definition,
+and an object in a `nodes` array is a node reference if it has a `ref` field and a node definition otherwise.
 Which forms may appear in the `nodes` field of a collection is defined in the [`collection` Node type](#collection-node-type) section.
 
 Node types defined by extensions follow the same rules:
-the extension defines the body fields of the inline form, and the reference form has the fields defined below.
+the extension defines the body fields of the node definition, and the node reference has the fields defined below.
 
 (rfcs:rfc8:node-references-schema)=
 ##### Schema
@@ -516,7 +516,7 @@ In particular, it MUST NOT contain the body fields of its node type.
 
 Resolving a node reference means resolving its `ref` locator (see [Locator resolution](#rfcs:rfc8:locator-interface-resolution)).
 The located node is the referenced node.
-A node reference MUST NOT locate a node in its own metadata document; nested nodes in the same document are stored inline.
+A node reference MUST NOT locate a node in its own metadata document; nodes in the same document are nested as node definitions.
 It MUST have the same `type` as the node reference, and implementations MUST report an error if it does not.
 
 (rfcs:rfc8:node-references-context)=
@@ -626,14 +626,14 @@ It holds the document-level fields and a single `Node` in its `content` field.
 | `"content"` | object | yes | Value MUST be a `Node` object. |
 
 The `Node` stored in the `content` field is called the content node of the metadata document.
-It MUST be an inline node and has the same schema as any other inline node, e.g. one declared in the `nodes` field of a `collection` node.
+It MUST be a node definition and has the same schema as any other node definition, e.g. one declared in the `nodes` field of a `collection` node.
 Document-level fields such as `version` and `extensionManifest` are not fields of the `Node` interface,
 so a node can be moved between documents (e.g. by inlining a node located by a `ref` or splitting a node out into its own document) without adding or removing them.
 
 #### Metadata storage
 
-Each metadata document stores one inline node as its content node, in the `content` field of its [OME-Zarr envelope](#ome-zarr-envelope).
-Nodes stored in other metadata documents are included with [node references](#inline-nodes-and-node-references).
+Each metadata document stores one node definition as its content node, in the `content` field of its [OME-Zarr envelope](#ome-zarr-envelope).
+Nodes stored in other metadata documents are included with [node references](#node-definitions-and-node-references).
 
 ##### OME-Zarr group
 
@@ -767,7 +767,7 @@ specialised for different use cases. Collections can be used to group together
 images, including segmentations, prediction maps and other derived images as
 well as other data types ("nodes"). Collections can be nested. Collections can
 have metadata attached, and nodes within a collection can also have node-level
-metadata. Nodes within collections are included with [node references](#inline-nodes-and-node-references) instead of relying
+metadata. Nodes within collections are included with [node references](#node-definitions-and-node-references) instead of relying
 on a specific file system hierarchy.
 
 (rfcs:rfc8:collection-node-schema)=
@@ -778,19 +778,19 @@ on a specific file system hierarchy.
 | `"type"` | string | yes | Value MUST be `"collection"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"nodes"` | array | yes | Value MUST be an array of inline `collection` nodes and node references. See below. |
+| `"nodes"` | array | yes | Value MUST be an array of `collection` node definitions and node references. See below. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
-This table defines the inline form of a `collection` node, which MUST NOT have a `ref` field.
+This table defines a `collection` node definition, which MUST NOT have a `ref` field.
 A collection stored in another metadata document is included with a [`collection` node reference](#collection-node-reference).
 
 Each item of the `nodes` field MUST be one of the following:
 
-- an inline `collection` node,
+- a `collection` node definition,
 - a [`collection` node reference](#collection-node-reference), or
 - a node reference of any other node type, e.g. a [`multiscale` node reference](#multiscale-node-reference).
 
-Inline nodes of other node types, such as `multiscale`, MUST NOT appear in a `nodes` field.
+Node definitions of other node types, such as `multiscale`, MUST NOT appear in a `nodes` field.
 They are only stored as the content node of their own metadata document.
 
 ```jsonc
@@ -816,7 +816,7 @@ They are only stored as the content node of their own metadata document.
 #### `collection` Node reference
 
 A `collection` node reference is an entry in the `nodes` field of a [`collection` node](#collection-node-type) that includes a `collection` node stored in another metadata document.
-It follows the rules in [Inline nodes and node references](#inline-nodes-and-node-references).
+It follows the rules in [Node definitions and node references](#node-definitions-and-node-references).
 
 (rfcs:rfc8:collection-node-reference-schema)=
 ##### Schema
@@ -858,7 +858,7 @@ For example, a collection that includes a collection stored in a standalone JSON
 A `multiscale` node represents an OME-Zarr multiscale image.
 This type replaces the multiscale metadata defined in the previous versions of the OME-Zarr specification.
 A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels are stored as [multiscale array objects](#multiscale-array-resolution-level) in its `data` field.
-An inline `multiscale` node is always the content node of its own metadata document.
+A `multiscale` node definition is always the content node of its own metadata document.
 Collections include it with a [`multiscale` node reference](#multiscale-node-reference).
 
 (rfcs:rfc8:multiscale-node-schema)=
@@ -874,7 +874,7 @@ Collections include it with a [`multiscale` node reference](#multiscale-node-ref
 | `"coordinateTransformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects, the output of which MUST be present in the `coordinateSystems` array. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
 
-This table defines the inline form of a `multiscale` node, which MUST NOT have a `ref` field.
+This table defines a `multiscale` node definition, which MUST NOT have a `ref` field.
 A collection includes a multiscale with a [`multiscale` node reference](#multiscale-node-reference).
 
 ```jsonc
@@ -956,7 +956,7 @@ the `input` is the multiscale array object itself, and the `output` is the highe
 #### `multiscale` Node reference
 
 A `multiscale` node reference is an entry in the `nodes` field of a [`collection` node](#collection-node-type) that includes a `multiscale` node stored in another metadata document.
-It follows the rules in [Inline nodes and node references](#inline-nodes-and-node-references).
+It follows the rules in [Node definitions and node references](#node-definitions-and-node-references).
 
 (rfcs:rfc8:multiscale-node-reference-schema)=
 ##### Schema
@@ -1579,8 +1579,8 @@ The following table recapitulates the currently defined built-in types along wit
 
 | Type name | Type of… | Tier | Origin |
 | - | - | - | - |
-| `collection` | Node (inline node or node reference) | Core type | This RFC |
-| `multiscale` | Node (inline node or node reference) | Core type | This RFC |
+| `collection` | Node (node definition or node reference) | Core type | This RFC |
+| `multiscale` | Node (node definition or node reference) | Core type | This RFC |
 | `relative` | Locator Step | Core type | This RFC |
 | `zarr` | Locator Step | Core type | This RFC |
 | `json` | Locator Step | Core type | This RFC |
@@ -1865,10 +1865,10 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
 ```
 
 
-### A collection with an inline nested collection
+### A collection with a nested collection definition
 
-Collections can be nested inline.
-Multiscales are always included with node references, also within an inline nested collection.
+Collection definitions can be nested.
+Multiscales are always included with node references, also within a nested collection definition.
 
 ```jsonc
 {
