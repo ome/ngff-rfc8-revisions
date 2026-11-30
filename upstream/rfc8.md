@@ -295,9 +295,9 @@ More examples:
 A locator MUST be a non-empty array of [`Locator Step`](#locator-step-interface) objects.
 The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type) of the `Locator Step` interface.
 
-The `id` step MAY be left out if the other steps locate a metadata document and its root node is being referenced.
-A locator that does not end with an `id` step and whose steps result in a metadata document locates the root node of that document, i.e. the `content` of its [OME-Zarr envelope](#ome-zarr-envelope).
-For example, `[{"type": "zarr", "path": "./raw"}]` locates the root node of the Zarr group `./raw`.
+A locator MAY end with an `id` step, which selects a declaration in the metadata document located by the preceding steps, or in the current metadata document if it is the only step. An `id` step MUST NOT appear anywhere else in a locator.
+A locator without an `id` step locates whatever its last step results in: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array.
+For example, `[{"type": "zarr", "path": "./raw"}]` locates the content node of the Zarr group `./raw`.
 
 Wherever a locator references a declaration, e.g. in the `input` and `output` fields of coordinate transformations,
 the field that holds the locator defines which `type`s the declaration MAY have.
@@ -306,7 +306,7 @@ Implementations MUST report an error if the `type` of the located declaration is
 (rfcs:rfc8:locator-interface-resolution)=
 ##### Locator resolution
 
-Resolving a node's `ref` means loading the document it locates and selecting the located node, i.e. the root node of that document or the node selected by a final `id` step, and, if that node has child nodes with a `ref`, resolving those in turn.
+Resolving a node's `ref` means loading the document it locates and selecting the located node, i.e. the content node of that document or the node selected by a final `id` step, and, if that node has child nodes with a `ref`, resolving those in turn.
 Resolving node locators MUST NOT form a cycle: a node's `ref` MUST NOT resolve to a document that contains that node, directly or through a chain of other node locators.
 Implementations MUST detect cycles and MUST stop resolving and report an error when they encounter one.
 
@@ -358,7 +358,7 @@ Steps are resolved as follows:
 - A `json` step reads the file at the current location as a [standalone JSON](#standalone-json) metadata document, which becomes the current metadata document.
   Its directory becomes the current location.
 - An `id` step selects the declaration with the given ID in the current metadata document.
-  An `id` step MUST be the last step of a locator.
+  It is optional, and if present MUST be the last step (see [`Locator` schema](#rfcs:rfc8:locator-interface-schema)).
   The value of its `id` field MUST follow the [ID rules](#ids).
   Implementations MUST report an error if no declaration with the given ID exists in the current metadata document.
 
@@ -513,7 +513,7 @@ It holds the document-level fields and a single `Node` in its `content` field.
 | `"extensionManifest"` | array | no | Value MUST be an array of extension objects. MUST be present if the document uses extension-defined custom types. See [Extension manifest](#extension-manifest). |
 | `"content"` | object | yes | Value MUST be a `Node` object. |
 
-The `Node` stored in the `content` field is the root node of the metadata document.
+The `Node` stored in the `content` field is called the content node of the metadata document.
 It has the same schema as any other `Node`, e.g. one declared in the `nodes` field of a `collection` node.
 Document-level fields such as `version` and `extensionManifest` are not fields of the `Node` interface,
 so a node can be moved between documents (e.g. by inlining a node located by a `ref` or splitting a node out into its own document) without adding or removing them.
@@ -664,7 +664,7 @@ on a specific file system hierarchy.
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
 | `"nodes"` | array | no | Value MUST be an array of `Node` objects. |
-| `"ref"` | array | no | Value MUST be a [locator](#locator-interface) that locates a node, either the root node of another metadata document or, with a final `id` step, a node declared in one. |
+| `"ref"` | array | no | Value MUST be a [locator](#locator-interface) that locates a node, either the content node of another metadata document or, with a final `id` step, a node declared in one. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
 Either `"nodes"` or `"ref"` MUST be present, but not both.
@@ -761,7 +761,7 @@ A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
 | `"data"` | array | no | Value MUST be an array of [multiscale array](#multiscale-array-resolution-level) objects. |
-| `"ref"` | array | no | Value MUST be a [locator](#locator-interface) that locates a node, either the root node of another metadata document or, with a final `id` step, a node declared in one. |
+| `"ref"` | array | no | Value MUST be a [locator](#locator-interface) that locates a node, either the content node of another metadata document or, with a final `id` step, a node declared in one. |
 | `"coordinateSystems"` | array | yes | Value MUST be an array of [`coordinate_system`](#coordinate_system-declaration-type) objects. |
 | `"coordinateTransformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects, the output of which MUST be present in the `coordinateSystems` array. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
