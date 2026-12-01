@@ -31,18 +31,22 @@
       ],
       "coordinateTransformations": [
         {
-          "input": [
-            {
-              "type": "id",
-              "id": "000002"
-            }
-          ],
-          "output": [
-            {
-              "type": "id",
-              "id": "000005"
-            }
-          ],
+          "input": {
+            "steps": [
+              {
+                "type": "id",
+                "id": "000002"
+              }
+            ]
+          },
+          "output": {
+            "steps": [
+              {
+                "type": "id",
+                "id": "000005"
+              }
+            ]
+          },
           "type": "scale",
           "scale": [
             0.5,
@@ -53,20 +57,24 @@
       ],
       "data": [
         {
-          "ref": [
-            {
-              "type": "zarr",
-              "path": "./s0"
-            }
-          ]
+          "ref": {
+            "steps": [
+              {
+                "type": "zarr",
+                "path": "./s0"
+              }
+            ]
+          }
         },
         {
-          "ref": [
-            {
-              "type": "zarr",
-              "path": "./s1"
-            }
-          ],
+          "ref": {
+            "steps": [
+              {
+                "type": "zarr",
+                "path": "./s1"
+              }
+            ]
+          },
           "downsamplingTransformations": [
             {
               "type": "scale",

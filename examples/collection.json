@@ -46,22 +46,26 @@
           ],
           "coordinateTransformations": [
             {
-              "input": [
-                {
-                  "type": "zarr",
-                  "path": "./raw"
-                },
-                {
-                  "type": "id",
-                  "id": "000005"
-                }
-              ],
-              "output": [
-                {
-                  "type": "id",
-                  "id": "000004"
-                }
-              ],
+              "input": {
+                "steps": [
+                  {
+                    "type": "zarr",
+                    "path": "./raw"
+                  },
+                  {
+                    "type": "id",
+                    "id": "000005"
+                  }
+                ]
+              },
+              "output": {
+                "steps": [
+                  {
+                    "type": "id",
+                    "id": "000004"
+                  }
+                ]
+              },
               "type": "translation",
               "translation": [
                 0.0,
@@ -70,22 +74,26 @@
               ]
             },
             {
-              "input": [
-                {
-                  "type": "zarr",
-                  "path": "./nuclei"
-                },
-                {
-                  "type": "id",
-                  "id": "000006"
-                }
-              ],
-              "output": [
-                {
-                  "type": "id",
-                  "id": "000004"
-                }
-              ],
+              "input": {
+                "steps": [
+                  {
+                    "type": "zarr",
+                    "path": "./nuclei"
+                  },
+                  {
+                    "type": "id",
+                    "id": "000006"
+                  }
+                ]
+              },
+              "output": {
+                "steps": [
+                  {
+                    "type": "id",
+                    "id": "000004"
+                  }
+                ]
+              },
               "type": "translation",
               "translation": [
                 0.0,
@@ -101,12 +109,14 @@
           "type": "multiscale",
           "id": "000002",
           "name": "raw",
-          "ref": [
-            {
-              "type": "zarr",
-              "path": "./raw"
-            }
-          ],
+          "ref": {
+            "steps": [
+              {
+                "type": "zarr",
+                "path": "./raw"
+              }
+            ]
+          },
           "traits": [
             {
               "type": "https://napari.org/ngff/rendering",
@@ -121,22 +131,26 @@
           "type": "multiscale",
           "id": "000003",
           "name": "nuclei",
-          "ref": [
-            {
-              "type": "zarr",
-              "path": "./nuclei"
-            }
-          ],
+          "ref": {
+            "steps": [
+              {
+                "type": "zarr",
+                "path": "./nuclei"
+              }
+            ]
+          },
           "traits": [
             {
               "type": "labels",
               "source": [
-                [
-                  {
-                    "type": "id",
-                    "id": "000002"
-                  }
-                ]
+                {
+                  "steps": [
+                    {
+                      "type": "id",
+                      "id": "000002"
+                    }
+                  ]
+                }
               ],
               "label_attributes": [
                 {
