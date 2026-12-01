@@ -311,7 +311,7 @@ RFC sections: [`Array` object](upstream/rfc8.md#array-object), [`Multiscale` nod
 
 ### 8.1 Inline or referenced
 
-A multiscale node has either `data` (the multiscale metadata inline) or a `path` to the image's own document, but not both. Inside a collection, both forms remain allowed, so a collection may inline multiscale metadata (see "A collection with an inlined multiscale" and "Redundant metadata" in the RFC).
+A multiscale node has either `data` (the multiscale metadata inline) or a `path` to the image's own document, but not both. Inside a collection, both forms remain allowed, so a collection may inline multiscale metadata (see "A collection with a multiscale node definition" and "Redundant metadata" in the RFC).
 
 The revision discussions favoured always referencing multiscales by path (one source of truth, self-contained images, small collections). The RFC text does not currently require this.
 

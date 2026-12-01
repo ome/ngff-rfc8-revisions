@@ -424,6 +424,7 @@ Additional fields, traits and child nodes of an object are defined on its declar
 Everywhere else, the object is referenced with a [locator](#locator-interface).
 Declarations are objects with an `id` field and locators are arrays, so that a declaration can always be distinguished from a reference.
 A declaration MAY have a `ref` field that locates where its content is stored, e.g. a node whose metadata is stored in another document.
+A node with a `ref` field is a node reference; a node without one is a node definition, which stores the node itself.
 
 The `type` field of the `Declaration` interface is not itself an extension point.
 Whether it is open depends on the interface that builds on `Declaration`: the `type` field of a [`Node`](#node-interface) is an extension point, while the `type` field of a [`coordinate_system`](#coordinate_system-declaration-type) is not.
@@ -1671,7 +1672,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
 ```
 
 
-### A collection with an inlined multiscale
+### A collection with a multiscale node definition
 
 ```jsonc
 {
@@ -1798,7 +1799,7 @@ Defining a custom format instead of reusing existing validated formats introduce
 ### Redundant metadata
 
 This RFC introduces the possibility for redundant metadata.
-For example, a collection can contain inlined metadata for multiscale images and the multiscale images can also be specified in standalone metadata.
+For example, a collection can contain multiscale node definitions and the same multiscale images can also be defined in their own metadata documents.
 This redundant metadata can go out of sync.
 It is the responsibility of implementations to ensure consistency where required.
 
