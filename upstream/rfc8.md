@@ -634,7 +634,7 @@ It holds the document-level fields and a single `Node` in its `content` field.
 The `Node` stored in the `content` field is called the content node of the metadata document.
 It MUST be a node definition and has the same schema as any other node definition, e.g. one declared in the `nodes` field of a `collection` node.
 Document-level fields such as `version` and `extensionManifest` are not fields of the `Node` interface,
-so a node can be moved between documents (e.g. by inlining a node located by a `ref` or splitting a node out into its own document) without adding or removing them.
+so a node can be moved between documents (e.g. by replacing a collection node reference with the node definition it locates, or by splitting a node out into its own document) without adding or removing them.
 
 #### Metadata storage
 
