@@ -189,7 +189,7 @@ illustrating individual aspects of the proposal, e.g.:
             "data": [
               {
                 "name": "s0",
-                "ref": {"steps": {"steps": [{"type": "zarr", "path": "./s0"}]}}
+                "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
               }
             ]
         }
@@ -273,20 +273,20 @@ used to build up the definition of an image.
 It locates the Zarr array at the relative path `./s0`:
 
 ```jsonc
-    "ref": {"steps": {"steps": [{"type": "zarr", "path": "./s0"}]}}
+    "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
 ```
 
 More examples:
 
 ```jsonc
 // a node stored in another Zarr group
-"ref": {"steps": {"steps": [{"type": "zarr", "path": "./raw"}]}}
+"ref": {"steps": [{"type": "zarr", "path": "./raw"}]}
 // a node stored in a standalone JSON file
-"ref": {"steps": {"steps": [{"type": "relative", "path": "./labels.json"}, {"type": "json"}]}}
+"ref": {"steps": [{"type": "relative", "path": "./labels.json"}, {"type": "json"}]}
 // a declaration in another document
-"ref": {"steps": {"steps": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "000005"}]}}
+"ref": {"steps": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "000005"}]}
 // a declaration in the current document
-"ref": {"steps": {"steps": [{"type": "id", "id": "000002"}]}}
+"ref": {"steps": [{"type": "id", "id": "000002"}]}
 ```
 
 (rfcs:rfc8:locator-interface-schema)=
@@ -303,7 +303,7 @@ The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:loca
 The `steps` of a locator MAY end with an `id` step, which selects a declaration in the metadata document located by the preceding steps, or in the current metadata document if it is the only step. An `id` step MUST NOT appear anywhere else in a locator.
 A locator that references a declaration in the same metadata document SHOULD consist of a single `id` step.
 A locator without an `id` step locates whatever its last step results in: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array.
-For example, `{"steps": {"steps": [{"type": "zarr", "path": "./raw"}]}}` locates the content node of the Zarr group `./raw`.
+For example, `{"steps": [{"type": "zarr", "path": "./raw"}]}` locates the content node of the Zarr group `./raw`.
 
 Wherever a locator references a declaration, e.g. in the `input` and `output` fields of coordinate transformations,
 the field that holds the locator defines which `type`s the declaration MAY have.
@@ -719,7 +719,7 @@ This also applies to nested collections: their `zarr.json` documents may be cons
                         "type": "multiscale",
                         "id": "000002",
                         "name": "image",
-                        "ref": {"steps": {"steps": [{"type": "zarr", "path": "./image"}]}}
+                        "ref": {"steps": [{"type": "zarr", "path": "./image"}]}
                     }
                 ]
             }
@@ -851,7 +851,7 @@ For example, a collection that includes a collection stored in a standalone JSON
               "type": "collection",
               "id": "000002",
               "name": "gallery1",
-              "ref": {"steps": {"steps": [{"type": "relative", "path": "../gallery.json"}, {"type": "json"}]}}
+              "ref": {"steps": [{"type": "relative", "path": "../gallery.json"}, {"type": "json"}]}
           }, ...]
       }
   }
@@ -918,7 +918,7 @@ Instead, they are stored in the `data` field of a [`multiscale` node](#multiscal
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `{"steps": {"steps": [{"type": "zarr", "path": "./s0"}]}}`. It MUST NOT contain an `id` step. |
+| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `{"steps": [{"type": "zarr", "path": "./s0"}]}`. It MUST NOT contain an `id` step. |
 | `"downsamplingTransformations"` | array | no | Value MUST be an array of [`Downsampling Transformation`](#downsampling-transformation-interface) objects, from this resolution level to the highest-resolution level. |
 
 (rfcs:rfc8:array-node-field-downsamplingTransformations)=
@@ -943,10 +943,10 @@ the `input` is the multiscale array object itself, and the `output` is the highe
       "coordinateTransformations": [...],
       "data": [
         {
-          "ref": {"steps": {"steps": [{"type": "zarr", "path": "s0"}]}}
+          "ref": {"steps": [{"type": "zarr", "path": "s0"}]}
         },
         {
-          "ref": {"steps": {"steps": [{"type": "zarr", "path": "s1"}]}},
+          "ref": {"steps": [{"type": "zarr", "path": "s1"}]},
           "downsamplingTransformations": [
             {"type": "scale", "scale": [1, 2, 2]},
             {"type": "translation", "translation": [0, 0.5, 0.5]}
@@ -1007,9 +1007,9 @@ Coordinate systems and transformations can be stored in two distinct locations:
       "type": "translation",
       "translation": [0, 0, 100],
       // references coordinate system 'physical' defined in image_1
-      "input": {"steps": {"steps": [{"type": "zarr", "path": "./image_1"}, {"type": "id", "id": "000005"}]}},
+      "input": {"steps": [{"type": "zarr", "path": "./image_1"}, {"type": "id", "id": "000005"}]},
       // references coordinate system 'world' defined in the same document
-      "output": {"steps": {"steps": [{"type": "id", "id": "000002"}]}}
+      "output": {"steps": [{"type": "id", "id": "000002"}]}
     }
   ]
 }
@@ -1041,14 +1041,14 @@ Each `input` and `output` is a [locator](#locator-interface) that references a d
             {
               "type": "translation",
               "translation": [0, 0, 100],
-              "input": {"steps": {"steps": [{"type": "zarr", "path": "./tile_0.zarr"}, {"type": "id", "id": "000005"}]}},  // references coordinate system "physical" defined in tile_0
-              "output": {"steps": {"steps": [{"type": "id", "id": "000002"}]}}  // references coordinate system "world" defined in same node
+              "input": {"steps": [{"type": "zarr", "path": "./tile_0.zarr"}, {"type": "id", "id": "000005"}]},  // references coordinate system "physical" defined in tile_0
+              "output": {"steps": [{"type": "id", "id": "000002"}]}  // references coordinate system "world" defined in same node
             },
             {
               "type": "translation",
               "translation": [100, 0, 0],
-              "input": {"steps": {"steps": [{"type": "zarr", "path": "./tile_1.zarr"}, {"type": "id", "id": "000006"}]}},  // references coordinate system "physical" defined in tile_1
-              "output": {"steps": {"steps": [{"type": "id", "id": "000002"}]}}  // references coordinate system "world" defined in same node
+              "input": {"steps": [{"type": "zarr", "path": "./tile_1.zarr"}, {"type": "id", "id": "000006"}]},  // references coordinate system "physical" defined in tile_1
+              "output": {"steps": [{"type": "id", "id": "000002"}]}  // references coordinate system "world" defined in same node
             }
           ]
         }
@@ -1058,13 +1058,13 @@ Each `input` and `output` is a [locator](#locator-interface) that references a d
           "type": "multiscale",
           "id": "000003",
           "name": "Tile 0",
-          "ref": {"steps": {"steps": [{"type": "zarr", "path": "./tile_0.zarr"}]}}
+          "ref": {"steps": [{"type": "zarr", "path": "./tile_0.zarr"}]}
         },
         {
           "type": "multiscale",
           "id": "000004",
           "name": "Tile 1",
-          "ref": {"steps": {"steps": [{"type": "zarr", "path": "./tile_1.zarr"}]}}
+          "ref": {"steps": [{"type": "zarr", "path": "./tile_1.zarr"}]}
         }
       ]
     }
@@ -1121,8 +1121,8 @@ Depending on the context, the `input` and `output` locators locate objects of di
 
 | Context | `input` | `output` |
 | - | - | - |
-| **scene** | `{"steps": {"steps": [{"type": "id", "id": "000002"}]}}` or `{"steps": {"steps": [{"type": "zarr", "path": "./imageA"}, {"type": "id", "id": "000005"}]}}` | `{"steps": {"steps": [{"type": "id", "id": "000003"}]}}` or `{"steps": {"steps": [{"type": "zarr", "path": "./imageB"}, {"type": "id", "id": "000006"}]}}` |
-| **Multiscale > coordinateTransformations** | `{"steps": {"steps": [{"type": "id", "id": "000001"}]}}` (the enclosing multiscale) | `{"steps": {"steps": [{"type": "id", "id": "000002"}]}}` |
+| **scene** | `{"steps": [{"type": "id", "id": "000002"}]}` or `{"steps": [{"type": "zarr", "path": "./imageA"}, {"type": "id", "id": "000005"}]}` | `{"steps": [{"type": "id", "id": "000003"}]}` or `{"steps": [{"type": "zarr", "path": "./imageB"}, {"type": "id", "id": "000006"}]}` |
+| **Multiscale > coordinateTransformations** | `{"steps": [{"type": "id", "id": "000001"}]}` (the enclosing multiscale) | `{"steps": [{"type": "id", "id": "000002"}]}` |
 
 **Multiscale > coordinateTransformations**: In the context of multiscales transformations, the following requirements apply:
 - The `input` field MUST be a locator that locates the enclosing [`multiscale` node](#multiscale-node-type).
@@ -1349,7 +1349,7 @@ The step does not depend on a previous step, so it is the first step of the loca
                     "name": "segmentation",
                     "type": "multiscale",
                     "id": "000002",
-                    "ref": {"steps": {"steps": [{"type": "zarr", "path": "./segmentation"}]}}
+                    "ref": {"steps": [{"type": "zarr", "path": "./segmentation"}]}
                 }
             ]
         }
@@ -1486,10 +1486,10 @@ In this example, a `https://ngff.example.com/transforms/` extension defines a cu
                     "coordinateTransformations": [
                         {
                             "type": "https://ngff.example.com/transforms/ThinPlateSpline",
-                            "input": {"steps": {"steps": [{"type": "id", "id": "000002"}]}},
-                            "output": {"steps": {"steps": [{"type": "id", "id": "000003"}]}},
+                            "input": {"steps": [{"type": "id", "id": "000002"}]},
+                            "output": {"steps": [{"type": "id", "id": "000003"}]},
                             "controlPoints": {
-                                "ref": {"steps": {"steps": [{"type": "zarr", "path": "./tps/control_points"}]}}
+                                "ref": {"steps": [{"type": "zarr", "path": "./tps/control_points"}]}
                             },
                             "regularization": 0.01
                         }
@@ -1545,7 +1545,7 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
                     "name": "nuclei",
                     "type": "multiscale",
                     "id": "000002",
-                    "ref": {"steps": {"steps": [{"type": "zarr", "path": "./nuclei"}]}},
+                    "ref": {"steps": [{"type": "zarr", "path": "./nuclei"}]},
                     "traits": [
                         {
                             "type": "https://viewer-a.example.com/settings/Layer",
@@ -1770,7 +1770,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
       "id": "000001",
       "data": [
         {
-          "ref": {"steps": {"steps": [{"type": "zarr", "path": "./s0"}]}}
+          "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
         }
       ],
       "coordinateSystems": [
@@ -1798,10 +1798,10 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
       "id": "000001",
       "data": [
         {
-          "ref": {"steps": {"steps": [{"type": "zarr", "path": "./s0"}]}}
+          "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
         },
         {
-          "ref": {"steps": {"steps": [{"type": "zarr", "path": "./s1"}]}},
+          "ref": {"steps": [{"type": "zarr", "path": "./s1"}]},
           "downsamplingTransformations": [
             {"type": "scale", "scale": [1, 2, 2]},
             {"type": "translation", "translation": [0, 0.5, 0.5]}
@@ -1820,8 +1820,8 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
         {
           "type": "scale",
           "scale": [0.9, 0.45, 0.45],
-          "input": {"steps": {"steps": [{"type": "id", "id": "000001"}]}},
-          "output": {"steps": {"steps": [{"type": "id", "id": "000002"}]}}
+          "input": {"steps": [{"type": "id", "id": "000001"}]},
+          "output": {"steps": [{"type": "id", "id": "000002"}]}
         }
       ]
     }
@@ -1844,7 +1844,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
                 "name": "raw",
                 "type": "multiscale",
                 "id": "000002",
-                "ref": {"steps": {"steps": [{"type": "zarr", "path": "./raw"}]}},
+                "ref": {"steps": [{"type": "zarr", "path": "./raw"}]},
                 "traits": [
                     {
                         "type": "example-viewer.org/ngff/settings",
@@ -1859,7 +1859,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
                   "name": "nested_collection",
                   "type": "collection",
                   "id": "000003",
-                  "ref": {"steps": {"steps": [{"type": "relative", "path": "./nested_collection.json"}, {"type": "json"}]}}
+                  "ref": {"steps": [{"type": "relative", "path": "./nested_collection.json"}, {"type": "json"}]}
               }, ...
             ]
         }
