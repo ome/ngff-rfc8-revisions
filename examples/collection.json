@@ -14,136 +14,168 @@
         "homepage": "https://napari.org/ngff/"
       }
     ],
-    "type": "collection",
-    "id": "000001",
-    "name": "hela-nuclei-experiment",
-    "traits": [
-      {
-        "type": "scene",
-        "coordinateSystems": [
-          {
-            "type": "coordinate_system",
-            "id": "000004",
-            "axes": [
-              {
-                "name": "z",
-                "type": "space",
-                "unit": "micrometer"
-              },
-              {
-                "name": "y",
-                "type": "space",
-                "unit": "micrometer"
-              },
-              {
-                "name": "x",
-                "type": "space",
-                "unit": "micrometer"
-              }
-            ]
-          }
-        ],
-        "coordinateTransformations": [
-          {
-            "input": {
+    "content": {
+      "type": "collection",
+      "id": "000001",
+      "name": "hela-nuclei-experiment",
+      "traits": [
+        {
+          "type": "scene",
+          "coordinateSystems": [
+            {
               "type": "coordinate_system",
-              "ref": "000005",
-              "path": {
-                "type": "zarr",
-                "format": "relative",
-                "href": "./raw"
-              }
+              "id": "000004",
+              "axes": [
+                {
+                  "name": "z",
+                  "type": "space",
+                  "unit": "micrometer"
+                },
+                {
+                  "name": "y",
+                  "type": "space",
+                  "unit": "micrometer"
+                },
+                {
+                  "name": "x",
+                  "type": "space",
+                  "unit": "micrometer"
+                }
+              ]
+            }
+          ],
+          "coordinateTransformations": [
+            {
+              "input": {
+                "steps": [
+                  {
+                    "type": "zarr",
+                    "path": "./raw"
+                  },
+                  {
+                    "type": "id",
+                    "id": "000005"
+                  }
+                ]
+              },
+              "output": {
+                "steps": [
+                  {
+                    "type": "id",
+                    "id": "000004"
+                  }
+                ]
+              },
+              "type": "translation",
+              "translation": [
+                0.0,
+                0.0,
+                100.0
+              ]
             },
-            "output": "000004",
-            "type": "translation",
-            "translation": [
-              0.0,
-              0.0,
-              100.0
+            {
+              "input": {
+                "steps": [
+                  {
+                    "type": "zarr",
+                    "path": "./nuclei"
+                  },
+                  {
+                    "type": "id",
+                    "id": "000006"
+                  }
+                ]
+              },
+              "output": {
+                "steps": [
+                  {
+                    "type": "id",
+                    "id": "000004"
+                  }
+                ]
+              },
+              "type": "translation",
+              "translation": [
+                0.0,
+                0.0,
+                100.0
+              ]
+            }
+          ]
+        }
+      ],
+      "nodes": [
+        {
+          "type": "multiscale",
+          "id": "000002",
+          "name": "raw",
+          "ref": {
+            "steps": [
+              {
+                "type": "zarr",
+                "path": "./raw"
+              }
             ]
           },
-          {
-            "input": {
-              "type": "coordinate_system",
-              "ref": "000006",
-              "path": {
+          "traits": [
+            {
+              "type": "https://napari.org/ngff/rendering",
+              "contrast_limits": [
+                0,
+                1500
+              ]
+            }
+          ]
+        },
+        {
+          "type": "multiscale",
+          "id": "000003",
+          "name": "nuclei",
+          "ref": {
+            "steps": [
+              {
                 "type": "zarr",
-                "format": "relative",
-                "href": "./nuclei"
-              }
-            },
-            "output": "000004",
-            "type": "translation",
-            "translation": [
-              0.0,
-              0.0,
-              100.0
-            ]
-          }
-        ]
-      }
-    ],
-    "nodes": [
-      {
-        "type": "multiscale",
-        "id": "000002",
-        "name": "raw",
-        "path": {
-          "type": "zarr",
-          "format": "relative",
-          "href": "./raw"
-        },
-        "traits": [
-          {
-            "type": "https://napari.org/ngff/rendering",
-            "contrast_limits": [
-              0,
-              1500
-            ]
-          }
-        ]
-      },
-      {
-        "type": "multiscale",
-        "id": "000003",
-        "name": "nuclei",
-        "path": {
-          "type": "zarr",
-          "format": "relative",
-          "href": "./nuclei"
-        },
-        "traits": [
-          {
-            "type": "labels",
-            "source": [
-              {
-                "type": "multiscale",
-                "ref": "000002"
-              }
-            ],
-            "label_attributes": [
-              {
-                "label_value": 1,
-                "rgba": [
-                  255,
-                  0,
-                  0,
-                  255
-                ]
-              },
-              {
-                "label_value": 2,
-                "rgba": [
-                  0,
-                  255,
-                  0,
-                  255
-                ]
+                "path": "./nuclei"
               }
             ]
-          }
-        ]
-      }
-    ]
+          },
+          "traits": [
+            {
+              "type": "labels",
+              "source": [
+                {
+                  "steps": [
+                    {
+                      "type": "id",
+                      "id": "000002"
+                    }
+                  ]
+                }
+              ],
+              "label_attributes": [
+                {
+                  "label_value": 1,
+                  "rgba": [
+                    255,
+                    0,
+                    0,
+                    255
+                  ]
+                },
+                {
+                  "label_value": 2,
+                  "rgba": [
+                    0,
+                    255,
+                    0,
+                    255
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
   }
 }
