@@ -189,7 +189,7 @@ illustrating individual aspects of the proposal, e.g.:
             "data": [
               {
                 "name": "s0",
-                "ref": [{"type": "zarr", "path": "./s0"}]
+                "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
               }
             ]
         }
@@ -261,7 +261,7 @@ A field whose value is a locator is called a locator field.
 Extensions that define locator fields SHOULD name them `ref`; context-specific names, such as the `input` and `output` of a coordinate transformation, MAY be used where they make the field's role clearer.
 See [Locators and URL pipelines](#locators-and-url-pipelines) for prior art.
 
-The value of a locator field is a locator: an ordered, non-empty array of locator steps.
+The value of a locator field is a locator: an object whose `steps` field holds an ordered, non-empty array of locator steps.
 The steps form a pipeline: each step resolves relative to the result of the previous step.
 The first step resolves relative to the metadata document that contains the locator field.
 
@@ -273,31 +273,37 @@ used to build up the definition of an image.
 It locates the Zarr array at the relative path `./s0`:
 
 ```jsonc
-    "ref": [{"type": "zarr", "path": "./s0"}]
+    "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
 ```
 
 More examples:
 
 ```jsonc
 // a node stored in another Zarr group
-"ref": [{"type": "zarr", "path": "./raw"}]
+"ref": {"steps": [{"type": "zarr", "path": "./raw"}]}
 // a node stored in a standalone JSON file
-"ref": [{"type": "relative", "path": "./labels.json"}, {"type": "json"}]
+"ref": {"steps": [{"type": "relative", "path": "./labels.json"}, {"type": "json"}]}
 // a declaration in another document
-"ref": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "000005"}]
+"ref": {"steps": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "000005"}]}
 // a declaration in the current document
-"ref": [{"type": "id", "id": "000002"}]
+"ref": {"steps": [{"type": "id", "id": "000002"}]}
 ```
 
 (rfcs:rfc8:locator-interface-schema)=
 ##### Schema
 
-A locator MUST be a non-empty array of [`Locator Step`](#locator-step-interface) objects.
+A locator MUST be an object with the following field:
+
+| Field | Type | Required? | Notes |
+| - | - | - | - |
+| `"steps"` | array | yes | Value MUST be a non-empty array of [`Locator Step`](#locator-step-interface) objects. |
+
 The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type) of the `Locator Step` interface.
 
-A locator MAY end with an `id` step, which selects a declaration in the metadata document located by the preceding steps, or in the current metadata document if it is the only step. An `id` step MUST NOT appear anywhere else in a locator.
+The `steps` of a locator MAY end with an `id` step, which selects a declaration in the metadata document located by the preceding steps, or in the current metadata document if it is the only step. An `id` step MUST NOT appear anywhere else in a locator.
+A locator that references a declaration in the same metadata document SHOULD consist of a single `id` step.
 A locator without an `id` step locates whatever its last step results in: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array.
-For example, `[{"type": "zarr", "path": "./raw"}]` locates the content node of the Zarr group `./raw`.
+For example, `{"steps": [{"type": "zarr", "path": "./raw"}]}` locates the content node of the Zarr group `./raw`.
 
 Wherever a locator references a declaration, e.g. in the `input` and `output` fields of coordinate transformations,
 the field that holds the locator defines which `type`s the declaration MAY have.
@@ -316,7 +322,7 @@ Locators in other fields, e.g. the `input` and `output` of coordinate transforma
 (rfcs:rfc8:locator-step-interface)=
 #### `Locator Step` interface
 
-A locator step is one element of a [locator](#locator-interface).
+A locator step is one element of the `steps` array of a [locator](#locator-interface).
 
 (rfcs:rfc8:locator-step-interface-schema)=
 ##### Schema
@@ -424,7 +430,7 @@ Additional fields, traits and child nodes of an object are defined on its declar
 Everywhere else, the object is referenced with a [locator](#locator-interface).
 A node that is stored in another metadata document is included in a collection with a [node reference](#node-definitions-and-node-references) instead.
 A node reference is itself a declaration of an entry in the collection, whose `ref` field holds the locator of the referenced node.
-Declarations are objects with an `id` field and locators are arrays, so that a declaration can always be distinguished from a reference.
+Declarations are objects with an `id` field and locators are objects with a `steps` field and no `id` field, so that a declaration can always be distinguished from a reference.
 
 The `type` field of the `Declaration` interface is not itself an extension point.
 Whether it is open depends on the interface that builds on `Declaration`: the `type` field of a [`Node`](#node-interface) is an extension point, while the `type` field of a [`coordinate_system`](#coordinate_system-declaration-type) is not.
@@ -494,6 +500,7 @@ Which forms may appear in the `nodes` field of a collection is defined in the [`
 
 Node types defined by extensions follow the same rules:
 the extension defines the body fields of the node definition, and the node reference has the fields defined below.
+A node type MUST NOT define a body field named `ref`, so that a node definition can always be told apart from a node reference.
 
 (rfcs:rfc8:node-references-schema)=
 ##### Schema
@@ -505,7 +512,7 @@ A node reference has the following fields:
 | `"type"` | string | yes | Value MUST be the node type of the referenced node. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"ref"` | array | yes | Value MUST be a [locator](#locator-interface) that locates the referenced node: the content node of another metadata document or, with a final `id` step, a node declared in one. It MUST NOT consist of only an `id` step. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the referenced node: the content node of another metadata document or, with a final `id` step, a node declared in one. Its `steps` MUST NOT consist of only an `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
 A node reference MUST NOT contain any other fields.
@@ -563,7 +570,7 @@ A collection references it with its own name and traits:
     "type": "multiscale",
     "id": "000002",
     "name": "nuclei (overlay)",
-    "ref": [{"type": "zarr", "path": "./nuclei"}],
+    "ref": {"steps": [{"type": "zarr", "path": "./nuclei"}]},
     "traits": [
       { "type": "https://viewer-a.example.com/settings/Layer", "visible": true, "opacity": 0.5 },
       { "type": "https://viewer-b.example.org/rendering/Display", "colormap": "blue" }
@@ -632,7 +639,7 @@ It holds the document-level fields, the document traits and a single `Node` in i
 The `Node` stored in the `content` field is called the content node of the metadata document.
 It MUST be a node definition and has the same schema as any other node definition, e.g. one declared in the `nodes` field of a `collection` node.
 Document-level fields such as `version`, `extensionManifest` and `traits` are not fields of the `Node` interface,
-so a node can be moved between documents (e.g. by inlining a node located by a `ref` or splitting a node out into its own document) without adding or removing them.
+so a node can be moved between documents (e.g. by replacing a node reference with the node definition it locates, or by splitting a node out into its own document) without adding or removing them.
 
 (rfcs:rfc8:document-traits)=
 ##### Document traits
@@ -645,8 +652,8 @@ Document traits follow the [`Trait` interface](#trait-interface) and use the sam
   and they are not merged into the traits of a [node reference](#node-definitions-and-node-references) that references the content node or a node declared in the document.
 - Declarations in document traits, e.g. coordinate systems, are declarations of the metadata document.
   Their IDs MUST be unique within the document, including the IDs declared in the content node,
-  and they can be located like any other declaration, e.g. with `[{"type": "id", "id": "…"}]` from within the document
-  or with `[{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "…"}]` from another document.
+  and they can be located like any other declaration, e.g. with `{"steps": [{"type": "id", "id": "…"}]}` from within the document
+  or with `{"steps": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "…"}]}` from another document.
 - For a custom document trait whose extension sets [`mustUnderstand`](#the-mustunderstand-flag) to `true`, the object carrying the trait is the metadata document.
 
 For example, coordinate systems and transformations that relate a multiscale to an atlas can be stored as a document trait,
@@ -671,8 +678,8 @@ next to the multiscale but outside of its node definition:
           {
             "type": "affine",
             "affine": [...],
-            "input": [{"type": "id", "id": "000002"}],  // coordinate system "physical" of the multiscale
-            "output": [{"type": "id", "id": "000004"}]  // coordinate system "atlas" of the document trait
+            "input": {"steps": [{"type": "id", "id": "000002"}]},  // coordinate system "physical" of the multiscale
+            "output": {"steps": [{"type": "id", "id": "000004"}]}  // coordinate system "atlas" of the document trait
           }
         ]
       }
@@ -697,7 +704,7 @@ next to the multiscale but outside of its node definition:
 ```
 
 A collection that references this multiscale does not see the `scene` trait as a trait of the multiscale,
-but it can locate the `atlas` coordinate system with `[{"type": "zarr", "path": "./brain"}, {"type": "id", "id": "000004"}]`.
+but it can locate the `atlas` coordinate system with `{"steps": [{"type": "zarr", "path": "./brain"}, {"type": "id", "id": "000004"}]}`.
 
 #### Metadata storage
 
@@ -782,7 +789,7 @@ This also applies to nested collections: their `zarr.json` documents may be cons
                         "type": "multiscale",
                         "id": "000002",
                         "name": "image",
-                        "ref": [{"type": "zarr", "path": "./image"}]
+                        "ref": {"steps": [{"type": "zarr", "path": "./image"}]}
                     }
                 ]
             }
@@ -847,7 +854,7 @@ on a specific file system hierarchy.
 | `"type"` | string | yes | Value MUST be `"collection"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"nodes"` | array | yes | Value MUST be an array of `collection` node definitions and node references. See below. |
+| `"nodes"` | array | yes | Value MUST be an array of node definitions and node references. See below. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
 This table defines a `collection` node definition, which MUST NOT have a `ref` field.
@@ -855,12 +862,8 @@ A collection stored in another metadata document is included with a [`collection
 
 Each item of the `nodes` field MUST be one of the following:
 
-- a `collection` node definition,
-- a [`collection` node reference](#collection-node-reference), or
-- a node reference of any other node type, e.g. a [`multiscale` node reference](#multiscale-node-reference).
-
-Node definitions of other node types, such as `multiscale`, MUST NOT appear in a `nodes` field.
-They are only stored as the content node of their own metadata document.
+- a node definition of any node type, e.g. a nested `collection` node definition or a [`multiscale` node definition](#multiscale-node-type), or
+- a node reference of any node type, e.g. a [`collection` node reference](#collection-node-reference) or a [`multiscale` node reference](#multiscale-node-reference).
 
 ```jsonc
 {
@@ -895,7 +898,7 @@ It follows the rules in [Node definitions and node references](#node-definitions
 | `"type"` | string | yes | Value MUST be `"collection"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. In the context of the referencing collection, it replaces the `name` of the referenced node. |
-| `"ref"` | array | yes | Value MUST be a [locator](#locator-interface) that locates a `collection` node in another metadata document (its content node or, with a final `id` step, a `collection` node declared in it). It MUST NOT consist of only an `id` step. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `collection` node in another metadata document (its content node or, with a final `id` step, a `collection` node declared in it). Its `steps` MUST NOT consist of only an `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). In the context of the referencing collection, they are merged with the traits of the referenced node. |
 
 A `collection` node reference MUST NOT contain any other fields; in particular, it MUST NOT contain the body fields of the [`collection` Node type](#collection-node-type).
@@ -914,7 +917,7 @@ For example, a collection that includes a collection stored in a standalone JSON
               "type": "collection",
               "id": "000002",
               "name": "gallery1",
-              "ref": [{"type": "relative", "path": "../gallery.json"}, {"type": "json"}]
+              "ref": {"steps": [{"type": "relative", "path": "../gallery.json"}, {"type": "json"}]}
           }, ...]
       }
   }
@@ -927,8 +930,8 @@ For example, a collection that includes a collection stored in a standalone JSON
 A `multiscale` node represents an OME-Zarr multiscale image.
 This type replaces the multiscale metadata defined in the previous versions of the OME-Zarr specification.
 A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels are stored as [multiscale array objects](#multiscale-array-resolution-level) in its `data` field.
-A `multiscale` node definition is always the content node of its own metadata document.
-Collections include it with a [`multiscale` node reference](#multiscale-node-reference).
+A `multiscale` node definition is either the content node of its own metadata document or nested in the `nodes` field of a `collection` node definition.
+A collection includes a multiscale stored in another metadata document with a [`multiscale` node reference](#multiscale-node-reference).
 
 (rfcs:rfc8:multiscale-node-schema)=
 ##### Schema
@@ -944,7 +947,6 @@ Collections include it with a [`multiscale` node reference](#multiscale-node-ref
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
 
 This table defines a `multiscale` node definition, which MUST NOT have a `ref` field.
-A collection includes a multiscale with a [`multiscale` node reference](#multiscale-node-reference).
 
 ```jsonc
 {
@@ -957,7 +959,7 @@ A collection includes a multiscale with a [`multiscale` node reference](#multisc
             "data": [
               {
                 "name": "s0",
-                "ref": [{"type": "zarr", "path": "./s0"}]
+                "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
               },
               ...
             ]
@@ -981,7 +983,7 @@ Instead, they are stored in the `data` field of a [`multiscale` node](#multiscal
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"ref"` | array | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `[{"type": "zarr", "path": "./s0"}]`. It MUST NOT contain an `id` step. |
+| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `{"steps": [{"type": "zarr", "path": "./s0"}]}`. It MUST NOT contain an `id` step. |
 | `"downsamplingTransformations"` | array | no | Value MUST be an array of [`Downsampling Transformation`](#downsampling-transformation-interface) objects, from this resolution level to the highest-resolution level. |
 
 (rfcs:rfc8:array-node-field-downsamplingTransformations)=
@@ -1006,10 +1008,10 @@ the `input` is the multiscale array object itself, and the `output` is the highe
       "coordinateTransformations": [...],
       "data": [
         {
-          "ref": [{"type": "zarr", "path": "s0"}]
+          "ref": {"steps": [{"type": "zarr", "path": "s0"}]}
         },
         {
-          "ref": [{"type": "zarr", "path": "s1"}],
+          "ref": {"steps": [{"type": "zarr", "path": "s1"}]},
           "downsamplingTransformations": [
             {"type": "scale", "scale": [1, 2, 2]},
             {"type": "translation", "translation": [0, 0.5, 0.5]}
@@ -1035,7 +1037,7 @@ It follows the rules in [Node definitions and node references](#node-definitions
 | `"type"` | string | yes | Value MUST be `"multiscale"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. In the context of the referencing collection, it replaces the `name` of the referenced node. |
-| `"ref"` | array | yes | Value MUST be a [locator](#locator-interface) that locates the content node of another metadata document, which MUST be a `multiscale` node. It MUST NOT consist of only an `id` step. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the content node of another metadata document, which MUST be a `multiscale` node. Its `steps` MUST NOT consist of only an `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). In the context of the referencing collection, they are merged with the traits of the referenced node. |
 
 A `multiscale` node reference MUST NOT contain any other fields; in particular, it MUST NOT contain the body fields of the [`multiscale` Node type](#multiscale-node-type).
@@ -1048,7 +1050,7 @@ For example, a collection that includes the multiscale stored in the Zarr group 
     "type": "multiscale",
     "id": "000002",
     "name": "image",
-    "ref": [{"type": "zarr", "path": "./image"}]
+    "ref": {"steps": [{"type": "zarr", "path": "./image"}]}
   }
 ]
 ```
@@ -1070,18 +1072,16 @@ Coordinate systems and transformations can be stored in two distinct locations:
       "type": "translation",
       "translation": [0, 0, 100],
       // references coordinate system 'physical' defined in image_1
-      "input": [{"type": "zarr", "path": "./image_1"}, {"type": "id", "id": "000005"}],
+      "input": {"steps": [{"type": "zarr", "path": "./image_1"}, {"type": "id", "id": "000005"}]},
       // references coordinate system 'world' defined in the same document
-      "output": [{"type": "id", "id": "000002"}]
+      "output": {"steps": [{"type": "id", "id": "000002"}]}
     }
   ]
 }
 ```
 
 In a change from RFC-5, coordinate systems are referenced by ID and not by name.
-Each `input` and `output` is a [locator](#locator-interface) that references a declaration.
-A coordinate system that is declared in the same document is referenced with a locator that consists of a single `id` step.
-A coordinate system that is declared in another document is referenced with a locator whose steps first locate that document and then select the coordinate system with an `id` step.
+Each `input` and `output` is a [locator](#locator-interface) that references a declaration, either in the same document or in another one.
 
 ```jsonc
 {
@@ -1106,14 +1106,14 @@ A coordinate system that is declared in another document is referenced with a lo
             {
               "type": "translation",
               "translation": [0, 0, 100],
-              "input": [{"type": "zarr", "path": "./tile_0.zarr"}, {"type": "id", "id": "000005"}],  // references coordinate system "physical" defined in tile_0
-              "output": [{"type": "id", "id": "000002"}]  // references coordinate system "world" defined in same node
+              "input": {"steps": [{"type": "zarr", "path": "./tile_0.zarr"}, {"type": "id", "id": "000005"}]},  // references coordinate system "physical" defined in tile_0
+              "output": {"steps": [{"type": "id", "id": "000002"}]}  // references coordinate system "world" defined in same node
             },
             {
               "type": "translation",
               "translation": [100, 0, 0],
-              "input": [{"type": "zarr", "path": "./tile_1.zarr"}, {"type": "id", "id": "000006"}],  // references coordinate system "physical" defined in tile_1
-              "output": [{"type": "id", "id": "000002"}]  // references coordinate system "world" defined in same node
+              "input": {"steps": [{"type": "zarr", "path": "./tile_1.zarr"}, {"type": "id", "id": "000006"}]},  // references coordinate system "physical" defined in tile_1
+              "output": {"steps": [{"type": "id", "id": "000002"}]}  // references coordinate system "world" defined in same node
             }
           ]
         }
@@ -1123,13 +1123,13 @@ A coordinate system that is declared in another document is referenced with a lo
           "type": "multiscale",
           "id": "000003",
           "name": "Tile 0",
-          "ref": [{"type": "zarr", "path": "./tile_0.zarr"}]
+          "ref": {"steps": [{"type": "zarr", "path": "./tile_0.zarr"}]}
         },
         {
           "type": "multiscale",
           "id": "000004",
           "name": "Tile 1",
-          "ref": [{"type": "zarr", "path": "./tile_1.zarr"}]
+          "ref": {"steps": [{"type": "zarr", "path": "./tile_1.zarr"}]}
         }
       ]
     }
@@ -1175,8 +1175,8 @@ The `Coordinate Transformation` objects have the following fields:
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"type"` | string | yes | Value MUST be a valid coordinate transform type, as defined in RFC-5. |
-| `"input"` | array | yes | Value MUST be a [locator](#locator-interface) that locates the input of the transformation. |
-| `"output"` | array | yes | Value MUST be a [locator](#locator-interface) that locates the output of the transformation. |
+| `"input"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the input of the transformation. |
+| `"output"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the output of the transformation. |
 
 Additional fields MAY be added as required by the transform type.
 
@@ -1186,8 +1186,8 @@ Depending on the context, the `input` and `output` locators locate objects of di
 
 | Context | `input` | `output` |
 | - | - | - |
-| **scene** | `[{"type": "id", "id": "000002"}]` or `[{"type": "zarr", "path": "./imageA"}, {"type": "id", "id": "000005"}]` | `[{"type": "id", "id": "000003"}]` or `[{"type": "zarr", "path": "./imageB"}, {"type": "id", "id": "000006"}]` |
-| **Multiscale > coordinateTransformations** | `[{"type": "id", "id": "000001"}]` (the enclosing multiscale) | `[{"type": "id", "id": "000002"}]` |
+| **scene** | `{"steps": [{"type": "id", "id": "000002"}]}` or `{"steps": [{"type": "zarr", "path": "./imageA"}, {"type": "id", "id": "000005"}]}` | `{"steps": [{"type": "id", "id": "000003"}]}` or `{"steps": [{"type": "zarr", "path": "./imageB"}, {"type": "id", "id": "000006"}]}` |
+| **Multiscale > coordinateTransformations** | `{"steps": [{"type": "id", "id": "000001"}]}` (the enclosing multiscale) | `{"steps": [{"type": "id", "id": "000002"}]}` |
 
 **Multiscale > coordinateTransformations**: In the context of multiscales transformations, the following requirements apply:
 - The `input` field MUST be a locator that locates the enclosing [`multiscale` node](#multiscale-node-type).
@@ -1195,13 +1195,10 @@ Depending on the context, the `input` and `output` locators locate objects of di
   Lower resolution levels are related to the highest-resolution one by their [downsampling transformations](#downsampling-transformation-interface).
 - The `output` field MUST be a locator that locates a coordinate system in the `coordinateSystems` field of the multiscale.
 - The `output` fields of all transformations MUST locate the same coordinate system.
-- Both locators SHOULD consist of a single `id` step.
 
 **Node/Multiscales > scene > coordinateTransformations**:
 In the context of node-level transformations between different multiscales, the following requirements apply:
 - The `input` and `output` fields MUST be locators that locate the corresponding coordinate systems.
-- If the referenced coordinate system is declared in the same metadata document, the locator SHOULD consist of a single `id` step.
-- If the referenced coordinate system is declared in a different metadata document, the locator MUST contain steps that locate that document before the final `id` step.
 
 ##### `Downsampling Transformation` interface
 
@@ -1402,21 +1399,23 @@ The step does not depend on a previous step, so it is the first step of the loca
                     "name": "original-acquisition",
                     "type": "multiscale",
                     "id": "000001",
-                    "ref": [
-                        {
-                            "type": "https://ngff.example.org/omero/OMEROImage",
-                            "url": "https://omero.example.org/webclient/?show=image-48213",
-                            "host": "omero.example.org",
-                            "port": 4064,
-                            "imageId": 48213
-                        }
-                    ]
+                    "ref": {
+                        "steps": [
+                            {
+                                "type": "https://ngff.example.org/omero/OMEROImage",
+                                "url": "https://omero.example.org/webclient/?show=image-48213",
+                                "host": "omero.example.org",
+                                "port": 4064,
+                                "imageId": 48213
+                            }
+                        ]
+                    }
                 },
                 {
                     "name": "segmentation",
                     "type": "multiscale",
                     "id": "000002",
-                    "ref": [{"type": "zarr", "path": "./segmentation"}]
+                    "ref": {"steps": [{"type": "zarr", "path": "./segmentation"}]}
                 }
             ]
         }
@@ -1553,10 +1552,10 @@ In this example, a `https://ngff.example.com/transforms/` extension defines a cu
                     "coordinateTransformations": [
                         {
                             "type": "https://ngff.example.com/transforms/ThinPlateSpline",
-                            "input": [{"type": "id", "id": "000002"}],
-                            "output": [{"type": "id", "id": "000003"}],
+                            "input": {"steps": [{"type": "id", "id": "000002"}]},
+                            "output": {"steps": [{"type": "id", "id": "000003"}]},
                             "controlPoints": {
-                                "ref": [{"type": "zarr", "path": "./tps/control_points"}]
+                                "ref": {"steps": [{"type": "zarr", "path": "./tps/control_points"}]}
                             },
                             "regularization": 0.01
                         }
@@ -1612,7 +1611,7 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
                     "name": "nuclei",
                     "type": "multiscale",
                     "id": "000002",
-                    "ref": [{"type": "zarr", "path": "./nuclei"}],
+                    "ref": {"steps": [{"type": "zarr", "path": "./nuclei"}]},
                     "traits": [
                         {
                             "type": "https://viewer-a.example.com/settings/Layer",
@@ -1837,7 +1836,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
       "id": "000001",
       "data": [
         {
-          "ref": [{"type": "zarr", "path": "./s0"}]
+          "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
         }
       ],
       "coordinateSystems": [
@@ -1865,10 +1864,10 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
       "id": "000001",
       "data": [
         {
-          "ref": [{"type": "zarr", "path": "./s0"}]
+          "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
         },
         {
-          "ref": [{"type": "zarr", "path": "./s1"}],
+          "ref": {"steps": [{"type": "zarr", "path": "./s1"}]},
           "downsamplingTransformations": [
             {"type": "scale", "scale": [1, 2, 2]},
             {"type": "translation", "translation": [0, 0.5, 0.5]}
@@ -1887,8 +1886,8 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
         {
           "type": "scale",
           "scale": [0.9, 0.45, 0.45],
-          "input": [{"type": "id", "id": "000001"}],
-          "output": [{"type": "id", "id": "000002"}]
+          "input": {"steps": [{"type": "id", "id": "000001"}]},
+          "output": {"steps": [{"type": "id", "id": "000002"}]}
         }
       ]
     }
@@ -1911,7 +1910,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
                 "name": "raw",
                 "type": "multiscale",
                 "id": "000002",
-                "ref": [{"type": "zarr", "path": "./raw"}],
+                "ref": {"steps": [{"type": "zarr", "path": "./raw"}]},
                 "traits": [
                     {
                         "type": "example-viewer.org/ngff/settings",
@@ -1926,7 +1925,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
                   "name": "nested_collection",
                   "type": "collection",
                   "id": "000003",
-                  "ref": [{"type": "relative", "path": "./nested_collection.json"}, {"type": "json"}]
+                  "ref": {"steps": [{"type": "relative", "path": "./nested_collection.json"}, {"type": "json"}]}
               }, ...
             ]
         }
@@ -1938,7 +1937,6 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
 ### A collection with a nested collection definition
 
 Collection definitions can be nested.
-Multiscales are always included with node references, also within a nested collection definition.
 
 ```jsonc
 {
@@ -1953,7 +1951,7 @@ Multiscales are always included with node references, also within a nested colle
                 "name": "raw",
                 "id": "000002",
                 "type": "multiscale",
-                "ref": [{"type": "zarr", "path": "./raw"}]
+                "ref": {"steps": [{"type": "zarr", "path": "./raw"}]}
               },
               {
                 "name": "segmentations",
@@ -1964,13 +1962,61 @@ Multiscales are always included with node references, also within a nested colle
                     "name": "nuclei",
                     "id": "000004",
                     "type": "multiscale",
-                    "ref": [{"type": "zarr", "path": "./segmentations/nuclei"}]
+                    "ref": {"steps": [{"type": "zarr", "path": "./segmentations/nuclei"}]}
                   },
                   {
                     "name": "cells",
                     "id": "000005",
                     "type": "multiscale",
-                    "ref": [{"type": "zarr", "path": "./segmentations/cells"}]
+                    "ref": {"steps": [{"type": "zarr", "path": "./segmentations/cells"}]}
+                  }
+                ]
+              }
+            ]
+        }
+    }
+}
+```
+
+
+### A collection with a multiscale node definition
+
+A collection definition can contain multiscale node definitions.
+The locators of a nested multiscale resolve relative to the metadata document that contains it, here the collection's document.
+
+```jsonc
+{
+    "ome": {
+        "version": "0.x",
+        "content": {
+            "type": "collection",
+            "id": "000001",
+            "name": "example",
+            "nodes": [
+              {
+                "name": "raw",
+                "id": "000002",
+                "type": "multiscale",
+                "data": [
+                  {
+                    "name": "raw_0",
+                    "ref": {"steps": [{"type": "zarr", "path": "./raw/0"}]}
+                  }
+                ],
+                "coordinateTransformations": [
+                  {
+                    "type": "scale",
+                    "scale": [1, 1, 1],
+                    "input": {"steps": [{"type": "id", "id": "000002"}]},
+                    "output": {"steps": [{"type": "id", "id": "000003"}]}
+                  }
+                ],
+                "coordinateSystems": [
+                  {
+                    "type": "coordinate_system",
+                    "id": "000003",
+                    "name": "physical",
+                    "axes": [...]
                   }
                 ]
               }
@@ -2063,7 +2109,8 @@ Defining a custom format instead of reusing existing validated formats introduce
 ### Redundant metadata
 
 This RFC introduces the possibility for redundant metadata.
-For example, a node reference in a collection can carry a `name` or traits that are also present on the referenced node.
+For example, a collection can contain a multiscale node definition for an image that is also defined in its own metadata document,
+or a node reference in a collection can carry a `name` or traits that are also present on the referenced node.
 This redundant metadata can go out of sync.
 The rules in [Context of a node reference](#rfcs:rfc8:node-references-context) define which values apply.
 It is the responsibility of implementations to ensure consistency where required.
