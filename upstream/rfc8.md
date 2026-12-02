@@ -968,7 +968,7 @@ It follows the rules in [Node definitions and node references](#node-definitions
 | `"type"` | string | yes | Value MUST be `"multiscale"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. In the context of the referencing collection, it replaces the `name` of the referenced node. |
-| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the content node of another metadata document, which MUST be a `multiscale` node. Its `steps` MUST NOT consist of only an `id` step. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `multiscale` node in another metadata document (its content node or, with a final `id` step, a `multiscale` node declared in it). Its `steps` MUST NOT consist of only an `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). In the context of the referencing collection, they are merged with the traits of the referenced node. |
 
 A `multiscale` node reference MUST NOT contain any other fields; in particular, it MUST NOT contain the body fields of the [`multiscale` Node type](#multiscale-node-type).
