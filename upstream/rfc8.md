@@ -261,7 +261,8 @@ A field whose value is a locator is called a locator field.
 Extensions that define locator fields SHOULD name them `ref`; context-specific names, such as the `input` and `output` of a coordinate transformation, MAY be used where they make the field's role clearer.
 See [Locators and URL pipelines](#locators-and-url-pipelines) for prior art.
 
-The value of a locator field is a locator: an object whose `steps` field holds an ordered, non-empty array of locator steps.
+The value of a locator field is a locator: an object whose `steps` field holds an ordered, non-empty array of locator steps,
+or a string that is shorthand for a locator consisting of a single `id` step (see [ID shorthand](#rfcs:rfc8:locator-interface-id-shorthand)).
 The steps form a pipeline: each step resolves relative to the result of the previous step.
 The first step resolves relative to the metadata document that contains the locator field.
 
@@ -287,12 +288,14 @@ More examples:
 "ref": {"steps": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "000005"}]}
 // a declaration in the current document
 "ref": {"steps": [{"type": "id", "id": "000002"}]}
+// the same, written with the ID shorthand
+"ref": "000002"
 ```
 
 (rfcs:rfc8:locator-interface-schema)=
 ##### Schema
 
-A locator MUST be an object with the following field:
+A locator MUST be either a string (see [ID shorthand](#rfcs:rfc8:locator-interface-id-shorthand)) or an object with the following field:
 
 | Field | Type | Required? | Notes |
 | - | - | - | - |
@@ -301,13 +304,30 @@ A locator MUST be an object with the following field:
 The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type) of the `Locator Step` interface.
 
 The `steps` of a locator MAY end with an `id` step, which selects a declaration in the metadata document located by the preceding steps, or in the current metadata document if it is the only step. An `id` step MUST NOT appear anywhere else in a locator.
-A locator that references a declaration in the same metadata document SHOULD consist of a single `id` step.
+A locator that references a declaration in the same metadata document SHOULD consist of a single `id` step and SHOULD be written with the ID shorthand.
 A locator without an `id` step locates whatever its last step results in: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array.
 For example, `{"steps": [{"type": "zarr", "path": "./raw"}]}` locates the content node of the Zarr group `./raw`.
 
 Wherever a locator references a declaration, e.g. in the `input` and `output` fields of coordinate transformations,
 the field that holds the locator defines which `type`s the declaration MAY have.
 Implementations MUST report an error if the `type` of the located declaration is not allowed by that field.
+
+(rfcs:rfc8:locator-interface-id-shorthand)=
+##### ID shorthand
+
+A locator MAY be written as a string instead of an object.
+The string is the ID of a declaration in the current metadata document and MUST follow the [ID rules](#ids).
+It is equivalent to a locator whose `steps` consist of a single `id` step with that ID:
+
+```jsonc
+"output": "000002"
+// is equivalent to
+"output": {"steps": [{"type": "id", "id": "000002"}]}
+```
+
+The shorthand is allowed in every locator field, including locator fields defined by extensions.
+Implementations MUST accept both forms and MUST treat them identically.
+Where a locator field does not allow a locator that consists of only an `id` step, e.g. the `ref` of a node reference, it does not allow the shorthand either.
 
 (rfcs:rfc8:locator-interface-resolution)=
 ##### Locator resolution
@@ -430,7 +450,7 @@ Additional fields, traits and child nodes of an object are defined on its declar
 Everywhere else, the object is referenced with a [locator](#locator-interface).
 A node that is stored in another metadata document is included in a collection with a [node reference](#node-definitions-and-node-references) instead.
 A node reference is itself a declaration of an entry in the collection, whose `ref` field holds the locator of the referenced node.
-Declarations are objects with an `id` field and locators are objects with a `steps` field and no `id` field, so that a declaration can always be distinguished from a reference.
+Declarations are objects with an `id` field and locators are strings or objects with a `steps` field and no `id` field, so that a declaration can always be distinguished from a reference.
 
 The `type` field of the `Declaration` interface is not itself an extension point.
 Whether it is open depends on the interface that builds on `Declaration`: the `type` field of a [`Node`](#node-interface) is an extension point, while the `type` field of a [`coordinate_system`](#coordinate_system-declaration-type) is not.
@@ -652,7 +672,7 @@ Document traits follow the [`Trait` interface](#trait-interface) and use the sam
   and they are not merged into the traits of a [node reference](#node-definitions-and-node-references) that references the content node or a node declared in the document.
 - Declarations in document traits, e.g. coordinate systems, are declarations of the metadata document.
   Their IDs MUST be unique within the document, including the IDs declared in the content node,
-  and they can be located like any other declaration, e.g. with `{"steps": [{"type": "id", "id": "…"}]}` from within the document
+  and they can be located like any other declaration, e.g. with the [ID shorthand](#rfcs:rfc8:locator-interface-id-shorthand) `"…"` from within the document
   or with `{"steps": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "…"}]}` from another document.
 
 For example, coordinate systems and transformations that relate a multiscale to an atlas can be stored as a document trait,
@@ -677,8 +697,8 @@ next to the multiscale but outside of its node definition:
           {
             "type": "affine",
             "affine": [...],
-            "input": {"steps": [{"type": "id", "id": "000002"}]},  // coordinate system "physical" of the multiscale
-            "output": {"steps": [{"type": "id", "id": "000004"}]}  // coordinate system "atlas" of the document trait
+            "input": "000002",  // coordinate system "physical" of the multiscale
+            "output": "000004"  // coordinate system "atlas" of the document trait
           }
         ]
       }
@@ -1073,7 +1093,7 @@ Coordinate systems and transformations can be stored in two distinct locations:
       // references coordinate system 'physical' defined in image_1
       "input": {"steps": [{"type": "zarr", "path": "./image_1"}, {"type": "id", "id": "000005"}]},
       // references coordinate system 'world' defined in the same document
-      "output": {"steps": [{"type": "id", "id": "000002"}]}
+      "output": "000002"
     }
   ]
 }
@@ -1106,13 +1126,13 @@ Each `input` and `output` is a [locator](#locator-interface) that references a d
               "type": "translation",
               "translation": [0, 0, 100],
               "input": {"steps": [{"type": "zarr", "path": "./tile_0.zarr"}, {"type": "id", "id": "000005"}]},  // references coordinate system "physical" defined in tile_0
-              "output": {"steps": [{"type": "id", "id": "000002"}]}  // references coordinate system "world" defined in same node
+              "output": "000002"  // references coordinate system "world" defined in same node
             },
             {
               "type": "translation",
               "translation": [100, 0, 0],
               "input": {"steps": [{"type": "zarr", "path": "./tile_1.zarr"}, {"type": "id", "id": "000006"}]},  // references coordinate system "physical" defined in tile_1
-              "output": {"steps": [{"type": "id", "id": "000002"}]}  // references coordinate system "world" defined in same node
+              "output": "000002"  // references coordinate system "world" defined in same node
             }
           ]
         }
@@ -1174,8 +1194,8 @@ The `Coordinate Transformation` objects have the following fields:
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"type"` | string | yes | Value MUST be a valid coordinate transform type, as defined in RFC-5. |
-| `"input"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the input of the transformation. |
-| `"output"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the output of the transformation. |
+| `"input"` | string or object | yes | Value MUST be a [locator](#locator-interface) that locates the input of the transformation. |
+| `"output"` | string or object | yes | Value MUST be a [locator](#locator-interface) that locates the output of the transformation. |
 
 Additional fields MAY be added as required by the transform type.
 
@@ -1185,8 +1205,8 @@ Depending on the context, the `input` and `output` locators locate objects of di
 
 | Context | `input` | `output` |
 | - | - | - |
-| **scene** | `{"steps": [{"type": "id", "id": "000002"}]}` or `{"steps": [{"type": "zarr", "path": "./imageA"}, {"type": "id", "id": "000005"}]}` | `{"steps": [{"type": "id", "id": "000003"}]}` or `{"steps": [{"type": "zarr", "path": "./imageB"}, {"type": "id", "id": "000006"}]}` |
-| **Multiscale > coordinateTransformations** | `{"steps": [{"type": "id", "id": "000001"}]}` (the enclosing multiscale) | `{"steps": [{"type": "id", "id": "000002"}]}` |
+| **scene** | `"000002"` or `{"steps": [{"type": "zarr", "path": "./imageA"}, {"type": "id", "id": "000005"}]}` | `"000003"` or `{"steps": [{"type": "zarr", "path": "./imageB"}, {"type": "id", "id": "000006"}]}` |
+| **Multiscale > coordinateTransformations** | `"000001"` (the enclosing multiscale) | `"000002"` |
 
 **Multiscale > coordinateTransformations**: In the context of multiscales transformations, the following requirements apply:
 - The `input` field MUST be a locator that locates the enclosing [`multiscale` node](#multiscale-node-type).
@@ -1551,8 +1571,8 @@ In this example, a `https://ngff.example.com/transforms/` extension defines a cu
                     "coordinateTransformations": [
                         {
                             "type": "https://ngff.example.com/transforms/ThinPlateSpline",
-                            "input": {"steps": [{"type": "id", "id": "000002"}]},
-                            "output": {"steps": [{"type": "id", "id": "000003"}]},
+                            "input": "000002",
+                            "output": "000003",
                             "controlPoints": {
                                 "ref": {"steps": [{"type": "zarr", "path": "./tps/control_points"}]}
                             },
@@ -1885,8 +1905,8 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
         {
           "type": "scale",
           "scale": [0.9, 0.45, 0.45],
-          "input": {"steps": [{"type": "id", "id": "000001"}]},
-          "output": {"steps": [{"type": "id", "id": "000002"}]}
+          "input": "000001",
+          "output": "000002"
         }
       ]
     }
@@ -2006,8 +2026,8 @@ The locators of a nested multiscale resolve relative to the metadata document th
                   {
                     "type": "scale",
                     "scale": [1, 1, 1],
-                    "input": {"steps": [{"type": "id", "id": "000002"}]},
-                    "output": {"steps": [{"type": "id", "id": "000003"}]}
+                    "input": "000002",
+                    "output": "000003"
                   }
                 ],
                 "coordinateSystems": [
