@@ -301,6 +301,7 @@ A locator MUST be an object with the following field:
 The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type) of the `Locator Step` interface.
 
 The `steps` of a locator MAY end with an `id` step, which selects a declaration in the metadata document located by the preceding steps, or in the current metadata document if it is the only step. An `id` step MUST NOT appear anywhere else in a locator.
+A locator that references a declaration in the same metadata document SHOULD consist of a single `id` step.
 A locator without an `id` step locates whatever its last step results in: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array.
 For example, `{"steps": [{"type": "zarr", "path": "./raw"}]}` locates the content node of the Zarr group `./raw`.
 
@@ -822,9 +823,7 @@ Coordinate systems and transformations can be stored in two distinct locations:
 ```
 
 In a change from RFC-5, coordinate systems are referenced by ID and not by name.
-Each `input` and `output` is a [locator](#locator-interface) that references a declaration.
-A coordinate system that is declared in the same document is referenced with a locator that consists of a single `id` step.
-A coordinate system that is declared in another document is referenced with a locator whose steps first locate that document and then select the coordinate system with an `id` step.
+Each `input` and `output` is a [locator](#locator-interface) that references a declaration, either in the same document or in another one.
 
 ```jsonc
 {
@@ -938,13 +937,10 @@ Depending on the context, the `input` and `output` locators locate objects of di
   Lower resolution levels are related to the highest-resolution one by their [downsampling transformations](#downsampling-transformation-interface).
 - The `output` field MUST be a locator that locates a coordinate system in the `coordinateSystems` field of the multiscale.
 - The `output` fields of all transformations MUST locate the same coordinate system.
-- Both locators SHOULD consist of a single `id` step.
 
 **Node/Multiscales > scene > coordinateTransformations**:
 In the context of node-level transformations between different multiscales, the following requirements apply:
 - The `input` and `output` fields MUST be locators that locate the corresponding coordinate systems.
-- If the referenced coordinate system is declared in the same metadata document, the locator SHOULD consist of a single `id` step.
-- If the referenced coordinate system is declared in a different metadata document, the locator MUST contain steps that locate that document before the final `id` step.
 
 ##### `Downsampling Transformation` interface
 
