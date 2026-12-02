@@ -654,7 +654,6 @@ Document traits follow the [`Trait` interface](#trait-interface) and use the sam
   Their IDs MUST be unique within the document, including the IDs declared in the content node,
   and they can be located like any other declaration, e.g. with `{"steps": [{"type": "id", "id": "…"}]}` from within the document
   or with `{"steps": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "…"}]}` from another document.
-- For a custom document trait whose extension sets [`mustUnderstand`](#the-mustunderstand-flag) to `true`, the object carrying the trait is the metadata document.
 
 For example, coordinate systems and transformations that relate a multiscale to an atlas can be stored as a document trait,
 next to the multiscale but outside of its node definition:
