@@ -500,6 +500,7 @@ Which forms may appear in the `nodes` field of a collection is defined in the [`
 
 Node types defined by extensions follow the same rules:
 the extension defines the body fields of the node definition, and the node reference has the fields defined below.
+A node type MUST NOT define a body field named `ref`, so that a node definition can always be told apart from a node reference.
 
 (rfcs:rfc8:node-references-schema)=
 ##### Schema
@@ -634,7 +635,7 @@ It holds the document-level fields and a single `Node` in its `content` field.
 The `Node` stored in the `content` field is called the content node of the metadata document.
 It MUST be a node definition and has the same schema as any other node definition, e.g. one declared in the `nodes` field of a `collection` node.
 Document-level fields such as `version` and `extensionManifest` are not fields of the `Node` interface,
-so a node can be moved between documents (e.g. by replacing a collection node reference with the node definition it locates, or by splitting a node out into its own document) without adding or removing them.
+so a node can be moved between documents (e.g. by replacing a node reference with the node definition it locates, or by splitting a node out into its own document) without adding or removing them.
 
 #### Metadata storage
 
@@ -784,7 +785,7 @@ on a specific file system hierarchy.
 | `"type"` | string | yes | Value MUST be `"collection"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"nodes"` | array | yes | Value MUST be an array of `collection` node definitions and node references. See below. |
+| `"nodes"` | array | yes | Value MUST be an array of node definitions and node references. See below. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
 This table defines a `collection` node definition, which MUST NOT have a `ref` field.
@@ -792,12 +793,8 @@ A collection stored in another metadata document is included with a [`collection
 
 Each item of the `nodes` field MUST be one of the following:
 
-- a `collection` node definition,
-- a [`collection` node reference](#collection-node-reference), or
-- a node reference of any other node type, e.g. a [`multiscale` node reference](#multiscale-node-reference).
-
-Node definitions of other node types, such as `multiscale`, MUST NOT appear in a `nodes` field.
-They are only stored as the content node of their own metadata document.
+- a node definition of any node type, e.g. a nested `collection` node definition or a [`multiscale` node definition](#multiscale-node-type), or
+- a node reference of any node type, e.g. a [`collection` node reference](#collection-node-reference) or a [`multiscale` node reference](#multiscale-node-reference).
 
 ```jsonc
 {
@@ -864,8 +861,8 @@ For example, a collection that includes a collection stored in a standalone JSON
 A `multiscale` node represents an OME-Zarr multiscale image.
 This type replaces the multiscale metadata defined in the previous versions of the OME-Zarr specification.
 A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels are stored as [multiscale array objects](#multiscale-array-resolution-level) in its `data` field.
-A `multiscale` node definition is always the content node of its own metadata document.
-Collections include it with a [`multiscale` node reference](#multiscale-node-reference).
+A `multiscale` node definition is either the content node of its own metadata document or nested in the `nodes` field of a `collection` node definition.
+A collection includes a multiscale stored in another metadata document with a [`multiscale` node reference](#multiscale-node-reference).
 
 (rfcs:rfc8:multiscale-node-schema)=
 ##### Schema
@@ -881,7 +878,6 @@ Collections include it with a [`multiscale` node reference](#multiscale-node-ref
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
 
 This table defines a `multiscale` node definition, which MUST NOT have a `ref` field.
-A collection includes a multiscale with a [`multiscale` node reference](#multiscale-node-reference).
 
 ```jsonc
 {
@@ -1871,7 +1867,6 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
 ### A collection with a nested collection definition
 
 Collection definitions can be nested.
-Multiscales are always included with node references, also within a nested collection definition.
 
 ```jsonc
 {
@@ -1904,6 +1899,54 @@ Multiscales are always included with node references, also within a nested colle
                     "id": "000005",
                     "type": "multiscale",
                     "ref": {"steps": [{"type": "zarr", "path": "./segmentations/cells"}]}
+                  }
+                ]
+              }
+            ]
+        }
+    }
+}
+```
+
+
+### A collection with a multiscale node definition
+
+A collection definition can contain multiscale node definitions.
+The locators of a nested multiscale resolve relative to the metadata document that contains it, here the collection's document.
+
+```jsonc
+{
+    "ome": {
+        "version": "0.x",
+        "content": {
+            "type": "collection",
+            "id": "000001",
+            "name": "example",
+            "nodes": [
+              {
+                "name": "raw",
+                "id": "000002",
+                "type": "multiscale",
+                "data": [
+                  {
+                    "name": "raw_0",
+                    "ref": {"steps": [{"type": "zarr", "path": "./raw/0"}]}
+                  }
+                ],
+                "coordinateTransformations": [
+                  {
+                    "type": "scale",
+                    "scale": [1, 1, 1],
+                    "input": {"steps": [{"type": "id", "id": "000002"}]},
+                    "output": {"steps": [{"type": "id", "id": "000003"}]}
+                  }
+                ],
+                "coordinateSystems": [
+                  {
+                    "type": "coordinate_system",
+                    "id": "000003",
+                    "name": "physical",
+                    "axes": [...]
                   }
                 ]
               }
@@ -1996,7 +2039,8 @@ Defining a custom format instead of reusing existing validated formats introduce
 ### Redundant metadata
 
 This RFC introduces the possibility for redundant metadata.
-For example, a node reference in a collection can carry a `name` or traits that are also present on the referenced node.
+For example, a collection can contain a multiscale node definition for an image that is also defined in its own metadata document,
+or a node reference in a collection can carry a `name` or traits that are also present on the referenced node.
 This redundant metadata can go out of sync.
 The rules in [Context of a node reference](#rfcs:rfc8:node-references-context) define which values apply.
 It is the responsibility of implementations to ensure consistency where required.
