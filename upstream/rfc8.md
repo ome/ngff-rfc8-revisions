@@ -255,7 +255,7 @@ This new interface replaces the paths defined in the previous versions of the
 OME-Zarr specification.
 Locators locate any referenceable object in OME-Zarr metadata, whether it is declared in the same metadata document or in another one,
 e.g. [nodes](#node-interface), coordinate systems and the Zarr arrays of [multiscale array objects](#multiscale-array-resolution-level).
-A locator is stored in the `ref` field of a node or a multiscale array object, or directly as the value of a field that references a declaration, such as the `input` and `output` of a coordinate transformation.
+A locator is stored in the `ref` field of a node reference or a multiscale array object, or directly as the value of a field that references a declaration, such as the `input` and `output` of a coordinate transformation.
 Locators may also be present in extension-defined traits and types.
 A field whose value is a locator is called a locator field.
 Extensions that define locator fields SHOULD name them `ref`; context-specific names, such as the `input` and `output` of a coordinate transformation, MAY be used where they make the field's role clearer.
@@ -312,11 +312,11 @@ Implementations MUST report an error if the `type` of the located declaration is
 (rfcs:rfc8:locator-interface-resolution)=
 ##### Locator resolution
 
-Resolving a node's `ref` means loading the document it locates and selecting the located node, i.e. the content node of that document or the node selected by a final `id` step, and, if that node has child nodes with a `ref`, resolving those in turn.
-Resolving node locators MUST NOT form a cycle: a node's `ref` MUST NOT resolve to a document that contains that node, directly or through a chain of other node locators.
+Resolving a [node reference](#node-definitions-and-node-references) means loading the document its `ref` locates and selecting the located node, i.e. the content node of that document or the node selected by a final `id` step, and, if that node contains node references, resolving those in turn.
+Resolving node references MUST NOT form a cycle: the `ref` of a node reference MUST NOT resolve to a document that contains that node reference, directly or through a chain of other node references.
 Implementations MUST detect cycles and MUST stop resolving and report an error when they encounter one.
 
-This rule applies to the `ref` fields of nodes.
+This rule applies to the `ref` fields of node references.
 Locators in other fields, e.g. the `input` and `output` of coordinate transformations, only locate the referenced object and MAY point back to an enclosing document, e.g. from a resolution level to the coordinate systems of its multiscale.
 
 (rfcs:rfc8:locator-step-interface)=
@@ -428,9 +428,9 @@ Every declaration MUST have the following fields:
 
 Additional fields, traits and child nodes of an object are defined on its declaration.
 Everywhere else, the object is referenced with a [locator](#locator-interface).
+A node that is stored in another metadata document is included in a collection with a [node reference](#node-definitions-and-node-references) instead.
+A node reference is itself a declaration of an entry in the collection, whose `ref` field holds the locator of the referenced node.
 Declarations are objects with an `id` field and locators are objects with a `steps` field and no `id` field, so that a declaration can always be distinguished from a reference.
-A declaration MAY have a `ref` field that locates where its content is stored, e.g. a node whose metadata is stored in another document.
-A node with a `ref` field is a node reference; a node without one is a node definition, which stores the node itself.
 
 The `type` field of the `Declaration` interface is not itself an extension point.
 Whether it is open depends on the interface that builds on `Declaration`: the `type` field of a [`Node`](#node-interface) is an extension point, while the `type` field of a [`coordinate_system`](#coordinate_system-declaration-type) is not.
@@ -456,6 +456,8 @@ several different types of OME-Zarr metadata object and the root only stores
 information used for identifying and referencing the object.
 
 Nodes conform to the [`Declaration` interface](#declaration-interface) and therefore require the `type` and `id` fields.
+Every node is either a node definition or a node reference, see [Node definitions and node references](#node-definitions-and-node-references).
+The fields below are common to both forms.
 
 (rfcs:rfc8:abstract-structure-node-schema)=
 ##### Schema
@@ -475,9 +477,119 @@ Objects that implement `Node` have the following fields:
 The `type` field of a `Node` defines its structure and semantics, including any additional fields it might have.
 Additional functionality of a `Node` can be expressed through its [traits](#trait-interface).
 This RFC defines two `Node` types: [`collection`](#collection-node-type) and [`multiscale`](#multiscale-node-type).
+Each `Node` type can appear as a node definition or a node reference, see [Node definitions and node references](#node-definitions-and-node-references).
 Resolution levels are not `Node`s: they are stored as [multiscale array objects](#multiscale-array-resolution-level) in the `data` field of a `multiscale` node.
 
 The `type` field of a `Node` is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
+
+(rfcs:rfc8:node-references)=
+#### Node definitions and node references
+
+Every node type has two forms:
+
+- A **node definition** stores the node itself.
+  It has the fields of the [`Node` interface](#node-interface) and the body fields that its node type defines,
+  e.g. `nodes` for a `collection` node, or `data`, `coordinateSystems` and `coordinateTransformations` for a `multiscale` node.
+- A **node reference** includes a node that is stored in another metadata document, either as its [content node](#ome-zarr-envelope) or declared within it.
+  It has a `ref` field whose [locator](#locator-interface) locates that node, and none of the body fields of its node type.
+
+Readers tell the two forms apart by their structure:
+the `content` of an [OME-Zarr envelope](#ome-zarr-envelope) MUST be a node definition,
+and an object in a `nodes` array is a node reference if it has a `ref` field and a node definition otherwise.
+Which forms may appear in the `nodes` field of a collection is defined in the [`collection` Node type](#collection-node-type) section.
+
+Node types defined by extensions follow the same rules:
+the extension defines the body fields of the node definition, and the node reference has the fields defined below.
+A node type MUST NOT define a body field named `ref`, so that a node definition can always be told apart from a node reference.
+
+(rfcs:rfc8:node-references-schema)=
+##### Schema
+
+A node reference has the following fields:
+
+| Field | Type | Required? | Notes |
+| - | - | - | - |
+| `"type"` | string | yes | Value MUST be the node type of the referenced node. |
+| `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
+| `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the referenced node: the content node of another metadata document or, with a final `id` step, a node declared in one. Its `steps` MUST NOT consist of only an `id` step. |
+| `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
+
+A node reference MUST NOT contain any other fields.
+In particular, it MUST NOT contain the body fields of its node type.
+
+(rfcs:rfc8:node-references-resolution)=
+##### Resolution
+
+Resolving a node reference means resolving its `ref` locator (see [Locator resolution](#rfcs:rfc8:locator-interface-resolution)).
+The located node is the referenced node.
+A node reference MUST NOT locate a node in its own metadata document; nodes in the same document are nested as node definitions.
+It MUST have the same `type` as the node reference, and implementations MUST report an error if it does not.
+
+(rfcs:rfc8:node-references-context)=
+##### Context of a node reference
+
+The `name` and `traits` of a node reference apply in the context of the referencing collection.
+This allows a collection to add information to a node that is only valid within the collection, e.g. rendering settings or relationships to other nodes of the collection, without modifying the referenced node.
+
+- When the referenced node is read through the node reference, i.e. from the referencing collection, its traits are the traits of the referenced node merged with the traits of the node reference.
+  If both carry traits of the same `type`, the traits of the node reference replace the traits of the referenced node with that `type`.
+  Traits are replaced as a whole; their fields are not merged.
+- The same rule applies to `name`: if the node reference has a `name`, it replaces the `name` of the referenced node in the context of the collection.
+  Otherwise, the `name` of the referenced node applies.
+- When the referenced node is read on its own, i.e. with its own metadata document as the entry point, only its own `name` and `traits` apply.
+- Within the referencing document, the node is identified by the `id` of the node reference.
+  Within its own document, it is identified by its own `id`.
+
+For example, a multiscale stored in `./nuclei` carries a trait of a viewer extension:
+
+```jsonc
+{
+  "ome": {
+    "version": "0.x",
+    "content": {
+      "type": "multiscale",
+      "id": "000001",
+      "name": "nuclei",
+      "traits": [
+        { "type": "https://viewer-a.example.com/settings/Layer", "visible": true, "opacity": 1.0 }
+      ],
+      "data": [...],
+      "coordinateSystems": [...],
+      "coordinateTransformations": [...]
+    }
+  }
+}
+```
+
+A collection references it with its own name and traits:
+
+```jsonc
+"nodes": [
+  {
+    "type": "multiscale",
+    "id": "000002",
+    "name": "nuclei (overlay)",
+    "ref": {"steps": [{"type": "zarr", "path": "./nuclei"}]},
+    "traits": [
+      { "type": "https://viewer-a.example.com/settings/Layer", "visible": true, "opacity": 0.5 },
+      { "type": "https://viewer-b.example.org/rendering/Display", "colormap": "blue" }
+    ]
+  }
+]
+```
+
+Read from the collection, the node is named `nuclei (overlay)` and has both traits of the node reference; the `Layer` trait of the node reference replaces the one of the multiscale.
+Read on its own, the multiscale is named `nuclei` and has only its own `Layer` trait with an opacity of `1.0`.
+
+(rfcs:rfc8:node-references-locator-interface)=
+##### Relation to the `Locator` interface
+
+A node reference is more than a locator:
+
+- A plain locator, e.g. in the `input` and `output` of a coordinate transformation, only identifies an object and does not declare anything.
+- A node reference conforms to the [`Declaration` interface](#declaration-interface): it declares an entry of a collection with its own `id`, and it may carry a `name` and `traits` for that entry.
+  Its `ref` field holds the locator of the referenced node.
 
 (rfcs:rfc8:abstract-structure-traits)=
 #### `Trait` interface
@@ -521,11 +633,14 @@ It holds the document-level fields and a single `Node` in its `content` field.
 | `"content"` | object | yes | Value MUST be a `Node` object. |
 
 The `Node` stored in the `content` field is called the content node of the metadata document.
-It has the same schema as any other `Node`, e.g. one declared in the `nodes` field of a `collection` node.
+It MUST be a node definition and has the same schema as any other node definition, e.g. one declared in the `nodes` field of a `collection` node.
 Document-level fields such as `version` and `extensionManifest` are not fields of the `Node` interface,
-so a node can be moved between documents (e.g. by inlining a node located by a `ref` or splitting a node out into its own document) without adding or removing them.
+so a node can be moved between documents (e.g. by replacing a node reference with the node definition it locates, or by splitting a node out into its own document) without adding or removing them.
 
 #### Metadata storage
+
+Each metadata document stores one node definition as its content node, in the `content` field of its [OME-Zarr envelope](#ome-zarr-envelope).
+Nodes stored in other metadata documents are included with [node references](#node-definitions-and-node-references).
 
 ##### OME-Zarr group
 
@@ -648,7 +763,7 @@ A future revision may give more guidance once the Zarr specification is finalize
 
 Building on the core building blocks and the abstract structure, the following
 sections define concrete node types for collections and
-multiscale images, and integrate coordinate systems and transformations from
+multiscale images and their node references, and integrate coordinate systems and transformations from
 RFC-5.
 
 (rfcs:rfc8:collection-node)=
@@ -659,7 +774,7 @@ specialised for different use cases. Collections can be used to group together
 images, including segmentations, prediction maps and other derived images as
 well as other data types ("nodes"). Collections can be nested. Collections can
 have metadata attached, and nodes within a collection can also have node-level
-metadata. Nodes within collections are referenced by locators instead of relying
+metadata. Nodes within collections are included with [node references](#node-definitions-and-node-references) instead of relying
 on a specific file system hierarchy.
 
 (rfcs:rfc8:collection-node-schema)=
@@ -670,13 +785,56 @@ on a specific file system hierarchy.
 | `"type"` | string | yes | Value MUST be `"collection"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"nodes"` | array | no | Value MUST be an array of `Node` objects. |
-| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a node, either the content node of another metadata document or, with a final `id` step, a node declared in one. |
+| `"nodes"` | array | yes | Value MUST be an array of node definitions and node references. See below. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
-Either `"nodes"` or `"ref"` MUST be present, but not both.
+This table defines a `collection` node definition, which MUST NOT have a `ref` field.
+A collection stored in another metadata document is included with a [`collection` node reference](#collection-node-reference).
 
-If `"ref"` is present, the node it locates MUST have type `collection`.
+Each item of the `nodes` field MUST be one of the following:
+
+- a node definition of any node type, e.g. a nested `collection` node definition or a [`multiscale` node definition](#multiscale-node-type), or
+- a node reference of any node type, e.g. a [`collection` node reference](#collection-node-reference) or a [`multiscale` node reference](#multiscale-node-reference).
+
+```jsonc
+{
+  "ome": {
+      "version": "0.x",
+      "content": {
+          "type": "collection",
+          "id": "000001",
+          "name": "experiment",
+          "nodes": [{
+              "type": "collection",
+              "id": "000002",
+              "name": "plate1",
+              "nodes": [...]
+          }, ...]
+      }
+  }
+}
+```
+
+(rfcs:rfc8:collection-node-reference)=
+#### `collection` Node reference
+
+A `collection` node reference is an entry in the `nodes` field of a [`collection` node](#collection-node-type) that includes a `collection` node stored in another metadata document.
+It follows the rules in [Node definitions and node references](#node-definitions-and-node-references).
+
+(rfcs:rfc8:collection-node-reference-schema)=
+##### Schema
+
+| Field | Type | Required? | Notes |
+| - | - | - | - |
+| `"type"` | string | yes | Value MUST be `"collection"`. |
+| `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
+| `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. In the context of the referencing collection, it replaces the `name` of the referenced node. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `collection` node in another metadata document (its content node or, with a final `id` step, a `collection` node declared in it). Its `steps` MUST NOT consist of only an `id` step. |
+| `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). In the context of the referencing collection, they are merged with the traits of the referenced node. |
+
+A `collection` node reference MUST NOT contain any other fields; in particular, it MUST NOT contain the body fields of the [`collection` Node type](#collection-node-type).
+
+For example, a collection that includes a collection stored in a standalone JSON file:
 
 ```jsonc
 {
@@ -697,8 +855,52 @@ If `"ref"` is present, the node it locates MUST have type `collection`.
 }
 ```
 
+(rfcs:rfc8:multiscale-node)=
+#### `multiscale` Node type
+
+A `multiscale` node represents an OME-Zarr multiscale image.
+This type replaces the multiscale metadata defined in the previous versions of the OME-Zarr specification.
+A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels are stored as [multiscale array objects](#multiscale-array-resolution-level) in its `data` field.
+A `multiscale` node definition is either the content node of its own metadata document or nested in the `nodes` field of a `collection` node definition.
+A collection includes a multiscale stored in another metadata document with a [`multiscale` node reference](#multiscale-node-reference).
+
+(rfcs:rfc8:multiscale-node-schema)=
+##### Schema
+
+| Field | Type | Required? | Notes |
+| - | - | - | - |
+| `"type"` | string | yes | Value MUST be `"multiscale"`. |
+| `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
+| `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
+| `"data"` | array | yes | Value MUST be an array of [multiscale array](#multiscale-array-resolution-level) objects. |
+| `"coordinateSystems"` | array | yes | Value MUST be an array of [`coordinate_system`](#coordinate_system-declaration-type) objects. |
+| `"coordinateTransformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects, the output of which MUST be present in the `coordinateSystems` array. |
+| `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
+
+This table defines a `multiscale` node definition, which MUST NOT have a `ref` field.
+
+```jsonc
+{
+    "ome": {
+        "version": "0.x",
+        "content": {
+            "type": "multiscale",
+            "id": "000001",
+            "name": "imagepyramid1",
+            "data": [
+              {
+                "name": "s0",
+                "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
+              },
+              ...
+            ]
+        }
+    }
+}
+```
+
 (rfcs:rfc8:array-node)=
-#### Multiscale Array (resolution level)
+##### Multiscale Array (resolution level)
 
 A multiscale array object represents one resolution level of an OME-Zarr multiscale image.
 Multiscale array objects replace the `dataset` metadata defined in the previous versions of the OME-Zarr specification.
@@ -707,7 +909,7 @@ Multiscale array objects are not nodes: they cannot appear in a `nodes` array an
 Instead, they are stored in the `data` field of a [`multiscale` node](#multiscale-node-type), which is a leaf node.
 
 (rfcs:rfc8:array-node-schema)=
-##### Schema
+###### Schema
 
 | Field | Type | Required? | Notes |
 | - | - | - | - |
@@ -716,7 +918,7 @@ Instead, they are stored in the `data` field of a [`multiscale` node](#multiscal
 | `"downsamplingTransformations"` | array | no | Value MUST be an array of [`Downsampling Transformation`](#downsampling-transformation-interface) objects, from this resolution level to the highest-resolution level. |
 
 (rfcs:rfc8:array-node-field-downsamplingTransformations)=
-##### Field: `downsamplingTransformations`
+###### Field: `downsamplingTransformations`
 
 Multiscale array objects other than the highest-resolution object MUST have a `downsamplingTransformations` field, which
 - is an array of objects that conform to the [`Downsampling Transformation` interface](#downsampling-transformation-interface).
@@ -752,49 +954,36 @@ the `input` is the multiscale array object itself, and the `output` is the highe
 }
 ```
 
-(rfcs:rfc8:multiscale-node)=
-#### `multiscale` Node type
+(rfcs:rfc8:multiscale-node-reference)=
+#### `multiscale` Node reference
 
-A `multiscale` node represents an OME-Zarr multiscale image.
-This type replaces the multiscale metadata defined in the previous versions of the OME-Zarr specification.
-A `multiscale` node is a leaf node: it has no child nodes. Its resolution levels are stored as [multiscale array objects](#multiscale-array-resolution-level) in its `data` field.
+A `multiscale` node reference is an entry in the `nodes` field of a [`collection` node](#collection-node-type) that includes a `multiscale` node stored in another metadata document.
+It follows the rules in [Node definitions and node references](#node-definitions-and-node-references).
 
-(rfcs:rfc8:multiscale-node-schema)=
+(rfcs:rfc8:multiscale-node-reference-schema)=
 ##### Schema
 
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"type"` | string | yes | Value MUST be `"multiscale"`. |
-| `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
-| `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"data"` | array | no | Value MUST be an array of [multiscale array](#multiscale-array-resolution-level) objects. |
-| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a node, either the content node of another metadata document or, with a final `id` step, a node declared in one. |
-| `"coordinateSystems"` | array | yes | Value MUST be an array of [`coordinate_system`](#coordinate_system-declaration-type) objects. |
-| `"coordinateTransformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects, the output of which MUST be present in the `coordinateSystems` array. |
-| `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
+| `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
+| `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. In the context of the referencing collection, it replaces the `name` of the referenced node. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `multiscale` node in another metadata document (its content node or, with a final `id` step, a `multiscale` node declared in it). Its `steps` MUST NOT consist of only an `id` step. |
+| `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). In the context of the referencing collection, they are merged with the traits of the referenced node. |
 
-Either `"data"` or `"ref"` MUST be present, but not both.
+A `multiscale` node reference MUST NOT contain any other fields; in particular, it MUST NOT contain the body fields of the [`multiscale` Node type](#multiscale-node-type).
 
-If `"ref"` is present, the node it locates MUST have type `multiscale`.
+For example, a collection that includes the multiscale stored in the Zarr group `./image`:
 
 ```jsonc
-{
-    "ome": {
-        "version": "0.x",
-        "content": {
-            "type": "multiscale",
-            "id": "000001",
-            "name": "imagepyramid1",
-            "data": [
-              {
-                "name": "s0",
-                "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
-              },
-              ...
-            ]
-        }
-    }
-}
+"nodes": [
+  {
+    "type": "multiscale",
+    "id": "000002",
+    "name": "image",
+    "ref": {"steps": [{"type": "zarr", "path": "./image"}]}
+  }
+]
 ```
 
 (coordinate-transformations)=
@@ -1389,8 +1578,8 @@ The following table recapitulates the currently defined built-in types along wit
 
 | Type name | Type of… | Tier | Origin |
 | - | - | - | - |
-| `collection` | Node | Core type | This RFC |
-| `multiscale` | Node | Core type | This RFC |
+| `collection` | Node (node definition or node reference) | Core type | This RFC |
+| `multiscale` | Node (node definition or node reference) | Core type | This RFC |
 | `relative` | Locator Step | Core type | This RFC |
 | `zarr` | Locator Step | Core type | This RFC |
 | `json` | Locator Step | Core type | This RFC |
@@ -1675,7 +1864,55 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
 ```
 
 
+### A collection with a nested collection definition
+
+Collection definitions can be nested.
+
+```jsonc
+{
+    "ome": {
+        "version": "0.x",
+        "content": {
+            "type": "collection",
+            "id": "000001",
+            "name": "example",
+            "nodes": [
+              {
+                "name": "raw",
+                "id": "000002",
+                "type": "multiscale",
+                "ref": {"steps": [{"type": "zarr", "path": "./raw"}]}
+              },
+              {
+                "name": "segmentations",
+                "id": "000003",
+                "type": "collection",
+                "nodes": [
+                  {
+                    "name": "nuclei",
+                    "id": "000004",
+                    "type": "multiscale",
+                    "ref": {"steps": [{"type": "zarr", "path": "./segmentations/nuclei"}]}
+                  },
+                  {
+                    "name": "cells",
+                    "id": "000005",
+                    "type": "multiscale",
+                    "ref": {"steps": [{"type": "zarr", "path": "./segmentations/cells"}]}
+                  }
+                ]
+              }
+            ]
+        }
+    }
+}
+```
+
+
 ### A collection with a multiscale node definition
+
+A collection definition can contain multiscale node definitions.
+The locators of a nested multiscale resolve relative to the metadata document that contains it, here the collection's document.
 
 ```jsonc
 {
@@ -1802,8 +2039,10 @@ Defining a custom format instead of reusing existing validated formats introduce
 ### Redundant metadata
 
 This RFC introduces the possibility for redundant metadata.
-For example, a collection can contain multiscale node definitions and the same multiscale images can also be defined in their own metadata documents.
+For example, a collection can contain a multiscale node definition for an image that is also defined in its own metadata document,
+or a node reference in a collection can carry a `name` or traits that are also present on the referenced node.
 This redundant metadata can go out of sync.
+The rules in [Context of a node reference](#rfcs:rfc8:node-references-context) define which values apply.
 It is the responsibility of implementations to ensure consistency where required.
 
 For reading, implementations SHOULD parse the metadata as available to the implementation from the user-supplied entry point in the OME-Zarr hierarchy.
