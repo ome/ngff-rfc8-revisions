@@ -58,14 +58,7 @@
                   }
                 ]
               },
-              "output": {
-                "steps": [
-                  {
-                    "type": "id",
-                    "id": "000004"
-                  }
-                ]
-              },
+              "output": "000004",
               "type": "translation",
               "translation": [
                 0.0,
@@ -86,14 +79,7 @@
                   }
                 ]
               },
-              "output": {
-                "steps": [
-                  {
-                    "type": "id",
-                    "id": "000004"
-                  }
-                ]
-              },
+              "output": "000004",
               "type": "translation",
               "translation": [
                 0.0,
@@ -143,14 +129,7 @@
             {
               "type": "labels",
               "source": [
-                {
-                  "steps": [
-                    {
-                      "type": "id",
-                      "id": "000002"
-                    }
-                  ]
-                }
+                "000002"
               ],
               "label_attributes": [
                 {

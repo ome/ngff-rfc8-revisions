@@ -31,22 +31,8 @@
       ],
       "coordinateTransformations": [
         {
-          "input": {
-            "steps": [
-              {
-                "type": "id",
-                "id": "000002"
-              }
-            ]
-          },
-          "output": {
-            "steps": [
-              {
-                "type": "id",
-                "id": "000005"
-              }
-            ]
-          },
+          "input": "000002",
+          "output": "000005",
           "type": "scale",
           "scale": [
             0.5,
