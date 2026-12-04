@@ -1094,17 +1094,9 @@ Viewers that do not explicitly support an extension MAY use the provided schema(
 
 Some extensions are intended to only add non-essential information, such as a viewer’s display settings, or a description of how the image was acquired. A reader that ignores such extensions can still interpret the rest of the data correctly. Other extensions may change what the data _means_, e.g. a coordinate transformation the reader cannot apply, or pixel values that are not intensities. A reader that ignores those would be at risk of misleading its users. The `mustUnderstand` flag lets writers state which case applies for any given extension.
 
-When a reader encounters a custom type that (1) it does not explicitly support and (2) is defined by an extension whose `mustUnderstand` flag is set to `true`, the reader:
+When a reader encounters an extension that (1) it does not explicitly support and (2) is marked with `mustUnderstand: true`, the reader MUST emit a clear warning that the fileset being read contain data that is both important and not understood by this reader. The warning SHOULD include at least the ID, name, and description of the extension, as taken from the extension manifest. In the case of an interactive application, the application MAY ask the user whether she wants to proceed anyway.
 
-- MUST NOT silently fall back to a generic interpretation of the object;
-- MAY skip the object and report it as unsupported;
-- MAY continue to interpret the rest of the dataset.
-
-When the custom type is a [trait](#trait-interface), these rules apply to the object that is carrying the trait.
-
-Readers MAY use the extension manifest to decide up front whether an OME-Zarr image is likely to be fully supported, without waiting to encounter an unknown custom type.
-
-Writers SHOULD set `mustUnderstand: true` for a given extension only when ignoring the extension’s data would cause _incorrect_ interpretation, not merely _less complete_ interpretation.
+The `mustUnderstand` flag does not nominally affect the behaviour an implementation should adopt upon encountering an unknown type, which is determined by the extension point the unknown type is attached to.
 
 ### Examples
 
@@ -2381,7 +2373,8 @@ Future work on the extensibility system will be likely to include:
 **Revising the `mustUnderstand` flag.** In particular,
 
 - is a boolean flag enough, or should we allow for more requirement levels?
-- the `mustUnderstand` flag is currently set at the level of an entire extension, and applies to all custom types defined by that extension; should we allow a finer, per-type granularity?
+- should that flag, when set to `true`, do more than mandating the emission of a warning (for example, should it mandate an application to flatly refuse to keep reading the file)?
+- if the flag should do more than mandating the emission of a warning, should it do so at a finer level than at the level of an entire extension (should each custom type defined by an extension have its own `mustUnderstand` flag)?
 - is that flag really needed at all?
 
 This will likely happen in future revisions of the present RFC.
