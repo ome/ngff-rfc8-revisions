@@ -1065,7 +1065,7 @@ The manifest MUST be an array of extension objects. Each listed extension MUST b
 | `"version"` | string | yes | Version of the extension used in the document. |
 | `"name"` | string | no | Short human-readable name, for display. |
 | `"description"` | string | no | One-sentence human-readable description of the extension. |
-| `"mustUnderstand"` | boolean | no | Whether knowledge of this extension is required for faithful processing of the data. Default `false`. |
+| `"important"` | boolean | no | Whether this extension is deemed important for faithful understanding of the data. Default `false`. |
 | `"homepage"` | string | no | URL to a homepage or documentation page for the extension. |
 | `"schemas"` | list[Schema] | yes | Formal schemas describing the custom types defined by the extension. |
 
@@ -1090,13 +1090,13 @@ Readers that do not explicitly support an extension MAY use the provided schema(
 
 Viewers that do not explicitly support an extension MAY use the provided schema(s) to display the extension’s data in a meaningful way, for example by using any provided human-readable labels and descriptions for the objects and fields that make up the extension’s data.
 
-#### The `mustUnderstand` flag
+#### The `important` flag
 
-Some extensions are intended to only add non-essential information, such as a viewer’s display settings, or a description of how the image was acquired. A reader that ignores such extensions can still interpret the rest of the data correctly. Other extensions may change what the data _means_, e.g. a coordinate transformation the reader cannot apply, or pixel values that are not intensities. A reader that ignores those would be at risk of misleading its users. The `mustUnderstand` flag lets writers state which case applies for any given extension.
+Some extensions are intended to only add non-essential information, such as a viewer’s display settings, or a description of how the image was acquired. A reader that ignores such extensions can still interpret the rest of the data correctly. Other extensions may change what the data _means_, e.g. a coordinate transformation the reader cannot apply, or pixel values that are not intensities. A reader that ignores those would be at risk of misleading its users. The `important` flag lets writers state which case applies for any given extension.
 
-When a reader encounters an extension that (1) it does not explicitly support and (2) is marked with `mustUnderstand: true`, the reader MUST emit a clear warning that the fileset being read contain data that is both important and not understood by this reader. The warning SHOULD include at least the ID, name, and description of the extension, as taken from the extension manifest. In the case of an interactive application, the application MAY ask the user whether she wants to proceed anyway.
+When a reader encounters an extension that (1) it does not explicitly support and (2) is marked with `important: true`, the reader MUST emit a clear warning that the fileset being read contain data that is both deemed important and not understood by this reader. The warning SHOULD include at least the ID, name, and description of the extension, as taken from the extension manifest. In the case of an interactive application, the application MAY ask the user whether she wants to proceed anyway.
 
-The `mustUnderstand` flag does not nominally affect the behaviour an implementation should adopt upon encountering an unknown type, which is determined by the extension point the unknown type is attached to.
+The `important` flag does not nominally affect the behaviour an implementation should adopt upon encountering an unknown type, which is determined by the extension point the unknown type is attached to.
 
 ### Examples
 
@@ -2303,7 +2303,7 @@ Zarr Conventions _were_ considered as a candidate mechanism for OME-Zarr extensi
 
 Regarding point (a) above, the main misalignments were:
 
-**No support for `mustUnderstand`.** Zarr Conventions are explicitly intended for “safely ignorable” data only, and therefore have no mechanisms allowing an extension to self-declare whether it is in fact “safely ignorable” or not.
+**No support for the `important` flag.** Zarr Conventions are explicitly intended for “safely ignorable” data only, and therefore have no mechanisms allowing an extension to self-declare whether it is in fact “safely ignorable” or not.
 
 **No mechanisms to avoid conflicts between independently developed extensions.** Each Zarr Convention has a unique identifier (either a UUID or, in the absence of a UUID, a URL), but the identifier only identifies the Zarr Convention itself – it is not used to distinguish the _keys_ that are defined by the convention. The keys defined by a Zarr Convention are distinguished from keys defined by other Zarr Conventions by either
 
@@ -2370,11 +2370,11 @@ Within the collections proposal, there are also opportunities for standardizing 
 
 Future work on the extensibility system will be likely to include:
 
-**Revising the `mustUnderstand` flag.** In particular,
+**Revising the `important` flag.** In particular,
 
 - is a boolean flag enough, or should we allow for more requirement levels?
 - should that flag, when set to `true`, do more than mandating the emission of a warning (for example, should it mandate an application to flatly refuse to keep reading the file)?
-- if the flag should do more than mandating the emission of a warning, should it do so at a finer level than at the level of an entire extension (should each custom type defined by an extension have its own `mustUnderstand` flag)?
+- if the flag should do more than mandating the emission of a warning, should it do so at a finer level than at the level of an entire extension (should each custom type defined by an extension have its own `important` flag)?
 - is that flag really needed at all?
 
 This will likely happen in future revisions of the present RFC.
@@ -2572,7 +2572,7 @@ v2 addresses the first round of comments, Damien Goutte-Gattat's extensibility p
 
 v2 also:
 
-- Defines the extension manifest, extension schemas (JSON Schema or LinkML) and the `mustUnderstand` flag.
+- Defines the extension manifest, extension schemas (JSON Schema or LinkML) and the `mustUnderstand` flag (later renamed to `important`).
 - Adds rules for path resolution, including cycle detection.
 - Adds user story 11 (training crops), new prior art and abandoned ideas, and future work on extensibility.
 - Adds Damien Goutte-Gattat, Draga Doncila Pop and Juan Nunez-Iglesias as co-authors.
