@@ -300,11 +300,9 @@ A locator MUST be an object with the following field:
 
 The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type) of the `Locator Step` interface.
 
-Each locator step is either a storage step, which locates a metadata document or a Zarr array, or a document step, which locates an object within a metadata document (see [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type)).
-The `steps` of a locator MAY end with a document step, which locates an object within the metadata document located by the preceding steps, or within the current metadata document if it is the only step.
-A document step MUST NOT appear anywhere else in a locator.
+Each step is applied to the result of the previous step, or, for the first step, to the location and metadata document that contain the locator, and produces a result of its own.
+A locator locates the result of its last step: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array; for an object within a metadata document, such as a declaration selected by an `id` step, that object.
 A locator that references a declaration in the same metadata document SHOULD consist of a single `id` step.
-A locator without a document step locates whatever its last step results in: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array.
 For example, `{"steps": [{"type": "zarr", "path": "./raw"}]}` locates the content node of the Zarr group `./raw`.
 
 Wherever a locator references a declaration, e.g. in the `input` and `output` fields of coordinate transformations,
@@ -314,7 +312,7 @@ Implementations MUST report an error if the `type` of the located declaration is
 (rfcs:rfc8:locator-interface-resolution)=
 ##### Locator resolution
 
-Resolving a [node reference](#node-definitions-and-node-references) means loading the document its `ref` locates and selecting the located node, i.e. the content node of that document or the node located by a final document step, and, if that node contains node references, resolving those in turn.
+Resolving a [node reference](#node-definitions-and-node-references) means loading the document its `ref` locates and selecting the located node, i.e. the content node of that document or the node selected by its final step, e.g. an `id` step, and, if that node contains node references, resolving those in turn.
 Resolving node references MUST NOT form a cycle: the `ref` of a node reference MUST NOT locate a node that contains that node reference, e.g. its enclosing collection, either directly or through a chain of other node references.
 Implementations MUST detect cycles and MUST stop resolving and report an error when they encounter one.
 
@@ -343,20 +341,14 @@ The `type` field of a `Locator Step` is an extension point. For detail on how to
 ##### Field: `type`
 
 The `type` field of a locator step defines how the step is resolved and which other fields the step has.
-Each step type is either a storage step type or a document step type:
-
-- Storage steps navigate storage. They change the current location and may make a metadata document or a Zarr array the result of the step.
-- Document steps locate an object within the current metadata document without accessing storage.
-  A document step MUST only be the last step of a locator (see [`Locator` schema](#rfcs:rfc8:locator-interface-schema)).
-
 This RFC defines four locator step types:
 
-| Step type | Kind | Fields | Description |
-| - | - | - | - |
-| `"relative"` | storage | `path` (required) | Moves to the location at the relative `path` from the current location. |
-| `"zarr"` | storage | `path` (optional) | Opens the Zarr node at `path` below the current Zarr group, or at the current location if `path` is absent. |
-| `"json"` | storage | – | Reads the current location as a standalone JSON document. |
-| `"id"` | document | `id` (required) | Selects the declaration with the given `id` in the current metadata document. |
+| Step type | Fields | Description |
+| - | - | - |
+| `"relative"` | `path` (required) | Moves to the location at the relative `path` from the current location. |
+| `"zarr"` | `path` (optional) | Opens the Zarr node at `path` below the current Zarr group, or at the current location if `path` is absent. |
+| `"json"` | – | Reads the current location as a standalone JSON document. |
+| `"id"` | `id` (required) | Selects the declaration with the given `id` in the current metadata document. |
 
 Steps are resolved as follows:
 
@@ -374,11 +366,12 @@ Steps are resolved as follows:
 - An `id` step selects the declaration with the given ID in the current metadata document.
   The value of its `id` field MUST follow the [ID rules](#ids).
   Implementations MUST report an error if no declaration with the given ID exists in the current metadata document.
+  The declaration is the result of the step. None of the step types defined by this RFC can be applied to a declaration, so an `id` step is always the last step of a locator.
 
-Implementations MUST report an error if a step cannot be applied to the result of the previous step, e.g. if a `json` step follows a `zarr` step.
+Implementations MUST report an error if a step cannot be applied to the result of the previous step, e.g. if a `json` step follows a `zarr` step or any step follows an `id` step.
 Implementations MUST use the step types to determine how to access a location and MUST NOT infer it from a path string (e.g. from a `.json` suffix or a `file://` or `https://` prefix).
 
-An extension that defines a custom step type defines whether it is a storage step type or a document step type, its fields, and which results of a previous step it accepts and produces.
+An extension that defines a custom step type defines its fields and which results of a previous step it accepts and produces.
 Remote URLs, archives such as zip files, cloud storage and similar ways of locating data are expected to be defined as custom step types.
 Implementations that do not support a step type in a locator MUST NOT attempt to resolve the locator and SHOULD treat its target as unavailable.
 
@@ -519,7 +512,7 @@ A node reference has the following fields:
 | `"type"` | string | yes | Value MUST be the node type of the referenced node. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the referenced node: the content node of another metadata document or, with a final document step, a node declared in the same or another metadata document. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the referenced node: the content node of another metadata document or a node declared in the same or another metadata document, e.g. with a final `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
 A node reference MUST NOT contain any other fields.
@@ -915,7 +908,7 @@ It follows the rules in [Node definitions and node references](#node-definitions
 | `"type"` | string | yes | Value MUST be `"collection"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. In the context of the referencing collection, it replaces the `name` of the referenced node. |
-| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `collection` node: the content node of another metadata document or, with a final document step, a `collection` node declared in the same or another metadata document. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `collection` node: the content node of another metadata document or a `collection` node declared in the same or another metadata document, e.g. with a final `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). In the context of the referencing collection, they are merged with the traits of the referenced node. |
 
 A `collection` node reference MUST NOT contain any other fields; in particular, it MUST NOT contain the body fields of the [`collection` Node type](#collection-node-type).
@@ -1005,7 +998,7 @@ Instead, they are stored in the `data` field of a [`multiscale` node](#multiscal
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `{"steps": [{"type": "zarr", "path": "./s0"}]}`. It MUST NOT contain a document step. |
+| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `{"steps": [{"type": "zarr", "path": "./s0"}]}`. |
 | `"downsamplingTransformations"` | array | no | Value MUST be an array of [`Downsampling Transformation`](#downsampling-transformation-interface) objects, from this resolution level to the highest-resolution level. |
 
 (rfcs:rfc8:array-node-field-downsamplingTransformations)=
@@ -1059,7 +1052,7 @@ It follows the rules in [Node definitions and node references](#node-definitions
 | `"type"` | string | yes | Value MUST be `"multiscale"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. In the context of the referencing collection, it replaces the `name` of the referenced node. |
-| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `multiscale` node: the content node of another metadata document or, with a final document step, a `multiscale` node declared in the same or another metadata document. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `multiscale` node: the content node of another metadata document or a `multiscale` node declared in the same or another metadata document, e.g. with a final `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). In the context of the referencing collection, they are merged with the traits of the referenced node. |
 
 A `multiscale` node reference MUST NOT contain any other fields; in particular, it MUST NOT contain the body fields of the [`multiscale` Node type](#multiscale-node-type).
@@ -2688,7 +2681,7 @@ Future additions include:
 
 - Additional node types, such as tables, meshes
 - Additional locator step types, such as S3 URLs or files within zip archives
-- Additional document step types that locate objects by their position in the metadata document rather than by ID, e.g. based on [JSON Pointer](https://datatracker.ietf.org/doc/html/rfc6901) or [JSONPath](https://datatracker.ietf.org/doc/html/rfc9535)
+- Additional locator step types that locate objects within a metadata document by their position rather than by ID, e.g. based on [JSON Pointer](https://datatracker.ietf.org/doc/html/rfc6901) or [JSONPath](https://datatracker.ietf.org/doc/html/rfc9535)
 - A `source` trait on any node ("derived from"), and a node type for data that is not OME-Zarr (a path, possibly into an archive, and the data's own coordinate systems), so derived images can name what they came from across the format boundary (user stories 3, 9, 11)
 - Traits stating the extent of a node per resolution level and whether absent chunks are unwritten or fill, so sparse and sub-region images render correctly (user story 11)
 - A rule that a node's `id` is the identifier a provenance record (such as the `provenance:` Zarr convention) uses for it, so that process history and node relationships can be joined (user story 11)
