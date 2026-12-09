@@ -2776,24 +2776,104 @@ Within the collections proposal, there are also opportunities for standardizing 
 
 ### Extensibility
 
-Future work on the extensibility system will be likely to include:
+We welcome the feedback of the community to improve the extensibility system proposed in this RFC, notably (though not only) around the questions raised in the following sub-sections.
 
-**Revising the `important` flag.** In particular,
+#### Revising the `important` flag
+
+In particular:
 
 - is a boolean flag enough, or should we allow for more requirement levels?
 - should that flag, when set to `true`, do more than mandating the emission of a warning (for example, should it mandate an application to flatly refuse to keep reading the file)?
 - if the flag should do more than mandating the emission of a warning, should it do so at a finer level than at the level of an entire extension (should each custom type defined by an extension have its own `important` flag)?
 - is that flag really needed at all?
 
-This will likely happen in future revisions of the present RFC.
+Of note, RFC-13 [mentions](https://ngff.openmicroscopy.org/rfc/13/#implementation-compatibility) that
 
-**Limiting where specific traits can be used.** In the current proposal, any custom trait can be used on any node. We may consider a system (to be designed) allowing to express constraints about which trait can be used on which node type.
+> OME-Zarr is expected to use a mechanism (like `must_understand` in Zarr) to distinguish functionality that an implementation must understand from functionality that can safely be ignored. When an implementation encounters functionality that it MUST understand but does not support, it MUST fail clearly rather than silently misinterpreting the data.
 
-If such a system is thought to be desirable, it will likely be added in future revisions of the present RFC.
+The `important` flag as proposed does not fully fit the bill of what RFC-13 is expecting, for two reasons:
 
-**Defining an extension management strategy.** The present RFC is deliberately silent on the issue on _how_ extensions will be managed by the community – it merely defines the extensibility system and states that, on a technical level, anyone can create an extension.
+- the flag can only apply to features introduced through extensions, not through normal editing of the specification;
+- the flag has a much “weaker” effect, since it only mandates implementations to _warn_, not _fail_, upon encountering an unsupported extension.
+
+The first point could be moot if it were decided that extensions should in fact be the _only_ way to introduce new features to the specification (as we consider [elsewhere in this RFC](#extensions-as-the-only-evolution-path-for-ome-zarr)).
+
+For the second point, and for what it is worth, the opinion of the authors of this RFC is that mandating implementations to fail upon encountering an unsupported extension marked with `important: true` would give extensions too much power: a single extension that misuses the `important` flag (by marking itself as `important: true` even though the extension is not, in fact, all that important) would be enough to make an OME-Zarr fileset unusable by all implementations that do not specifically support that extension. (Should that happen too often, implementations may ultimately decide that the `important` flag does more harm than good, and stop acting upon it.)
+
+We welcome the feedback of the community on those questions surrounding the `important` flag.
+
+#### Improving traits
+
+In particular:
+
+**(A) Limiting where specific traits can be used?** In the current proposal, any custom trait can be used on any node (and more generally on any object that has a `traits` field). We may consider a system (to be designed) allowing to express formal constraints about which trait can be used on which object.
+
+However, such a system would run into the fundamental problem that both the list of trait types and the list of objects that can accept traits are open-ended. New traits and new trait-accepting objects can be introduced at any time by new extensions. Therefore, any constraint like “this trait can only be used on the following types of nodes” would mean (if expressed in a formal, enforceable manner) that the trait would be unusable on any new node type defined by an extension that was created later than the trait, until the trait itself is updated (maybe through a new version of the extension that defines it) to explicitly amend the constraint. In effect, this would drastically reduce the _composability_ of extensions, which we see as a key aspect of the entire “trait” concept.
+
+So at the time being, we are favouring _informal guidance_ over _formal constraints_. That is, the human-readable description of a trait type (in the documentation of the extension that defines it) should mention whether the trait only makes sense on certain types of objects (at least among the objects that are known at the time the trait is defined), so that OME-Zarr writers supporting that extension can avoid writing a misplaced trait in the first place. For OME-Zarr readers, when a trait is misplaced, then either:
+
+- they don’t explicitly support the extension (and therefore don’t know about the trait), so they will simply ignore-but-preserve the misplaced trait (as for any other unsupported trait);
+- they do explicitly support the extension, in which case they will know on which type of objects to look for it, and may simply ignore-but-preserve it whenever it is found at an unexpected place.
+
+**(B) Mandating that only one trait of any type can be used in any object.** In the current proposal, there is nothing preventing a trait-accepting object from carrying several traits of the same type.
+
+While it may make sense for some traits to be used more than once, for some other traits this can result in undefined behaviours, unless the documentation of a trait explicitly states what an implementation should do upon encountering the trait more than once on any object (e.g. only use the first occuring trait? the last occuring one? somehow “merge” the contents of all instances into one, according to some trait-specific merge algorithm?).
+
+We may close that loophole in a future revision of this RFC by explicitly mandating that the `traits` array of any trait-accepting object MUST NOT contain more than one trait with any given `type`.
+
+With such a constraint, if it makes sense for the data contained in a trait to be present multiple times on the same object, then it would be the responsibility of the trait itself to accomodate multiple values of its own data, so that one instance of the trait can contain all the data items, rather than having several instances each containing one data item. That is, something like this:
+
+```jsonc
+{
+  "traits": [
+    {
+      "type": "https://example.org/my-ngff-extension#MyCustomTrait",
+      "my_data_items": [
+        { /* trait-specific data item 1 */ },
+        { /* trait-specific data item 2 */ },
+        { /* ... */ }
+      ]
+    }
+  ]
+}
+```
+
+instead of
+
+```jsonc
+{
+  "traits": [
+    {
+      "type": "https://example.org/my-ngff-extension#MyCustomTrait",
+      "my_data_item": { /* trait-specific data item 1 */ }
+    },
+    {
+      "type": "https://example.org/my-ngff-extension#MyCustomTrait",
+      "my_data_item": { /* trait-specific data item 2 */ }
+    },
+    {
+      "type": "https://example.org/my-ngff-extension#MyCustomTrait",
+      "my_data_item": { /* ... */ }
+    }
+  ]
+}
+```
+
+which would be explicitly forbidden (no more than one `https://example.org/my-ngff-extension#MyCustomTrait` in any `traits` array).
+
+#### Defining an extension management strategy.
+
+The present RFC is deliberately silent on the issue on _how_ extensions will be managed by the community – it merely defines the extensibility system and states that, on a technical level, anyone can create an extension.
 
 Future RFCs may define a strategy for the community to actually manage the extensions – which will be required to avoid, as much as possible, the uncontrolled proliferation of possibly redundant extensions.
+
+#### Extension designers will need reusable schemas for common structures
+
+Extensions are required to come with at least one schema (currently either in JSON Schema or in LinkML) formally describing the custom type(s) that they provide.
+
+For that requirement to be practical, the specification will need to provide reusable schemas describing the common types of objects used throughout the specification and that extension designers might want to build upon.
+
+For example, if a custom trait needs to be able to, among other things, reference nodes from anywhere in the OME-Zarr fileset, we would very much want that trait to reuse the [Locator interface](#locator-interface) proposed in this same RFC (which is intended to be the standard way of referencing nodes throughout the OME-Zarr specification), rather than designing its own referencing system. This means that the schema(s) accompanying the extension that defines this trait must be able to formally state that the expected value of one of the fields in the trait should be an object conforming to said Locator interface. And in turn, we would very much prefer if the schema(s) could simply _re-use_ an existing schema describing the Locator interface (through whatever reuse mechanism is available for the schema language considered, e.g. `$ref` for JSON Schema and `imports:` for LinkML), rather than having to provide its own formal definition of it.
 
 ### The role of extensions in post-1.0 OME-Zarr
 
