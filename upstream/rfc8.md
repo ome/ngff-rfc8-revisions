@@ -2795,6 +2795,52 @@ If such a system is thought to be desirable, it will likely be added in future r
 
 Future RFCs may define a strategy for the community to actually manage the extensions – which will be required to avoid, as much as possible, the uncontrolled proliferation of possibly redundant extensions.
 
+### The role of extensions in post-1.0 OME-Zarr
+
+#### Promoting an extension to the specification
+
+One scenario that the extensibility system proposed in this RFC explicitly wants to support is the case of an extension that may have been developed independently of the OME-Zarr specification, but that the community agrees is useful and well-designed enough that it should become part of the next version of the specification.
+
+This is often referred to as “promoting an extension to core” (or “core promotion” or any similar expression). Extensions that have been thusly “promoted” may also be referred to “official extensions”.
+
+Supporting that scenario must obey two constraints:
+
+(A) Promoting an extension to core must not invalidate any OME-Zarr fileset that has been using that extension since before its promotion.
+
+(B) OME-Zarr implementations that were written before the promotion must still recognise the extension as such.
+
+The extensibility system meets those constraints by purposefully not making any distinction between a “normal” extension and a “promoted” or “official” extension. On a technical level, a promoted/official extension is exactly the same thing as any other extension. It is simply an extension that the specification explicitly calls out as one that implementations should support.
+
+Therefore, “promoting an extension to core” is nothing more than adding, in a new version of the specification (and through the normal editorial process, i.e. RFCs), a statement that implementations SHOULD explicitly support that particular extension.
+
+> In theory, the requirement level for a particular extension could be a “MUST”, for an extension that is considered especially important, but we would probably want to avoid that most of the time. Of note, there would be no point for the requirement level to be a “MAY”, since implementations are always free to explicitly support any extension they want – they don’t need the permission of the specification to do that.
+
+Once promoted, the extension must still be treated as an extension for all purposes. Notably, it must still be listed in the [extension manifest](#extension-manifest) – this is for the benefit of readers compliant with a previous version of the specification (before the extension was promoted).
+
+#### Promotion as a new extension
+
+An alternative scenario to the one above is the case where the extension is initially thought to be useful enough and well-designed enough to warrant a promotion to core, but where the community later realises (maybe during the RFC review process) that the extension could benefit from some improvement before it is promoted (e.g., maybe the extension, as proposed, does not handle some corner cases).
+
+If the requested improvements do not require any breaking changes, then promotion can occur as in the normal case: the extension is promoted simply by listing it as an extension that should be supported in a new version of the specification.
+
+If, however, breaking changes are needed to bring the extension to a state where the community would accept it as an official extension, then the extension cannot be promoted under its original ID. In effect, a _new_ extension has to be created (with a distinct ID), that integrates the community-requested improvements from the start. This is in line with the [recommended versioning policy for extensions](#versioning-of-extensions).
+
+This does not violate the constraint that promotion to core must not invalidate pre-existing data, because the original, “un-promoted” extension still exists under its original ID, and implementations that used to support it can still support it alongside the new, promoted version.
+
+#### Extensions as the only evolution path for OME-Zarr?
+
+The availability of the extension system opens an interesting possibility that will have to be discussed along the road towards OME-Zarr 1.0 and beyond.
+
+[RFC-13](https://ngff.openmicroscopy.org/rfc/13/) clearly states that _forward compatibility_ is an aim of OME-Zarr 1.0 (more generally, that OME-Zarr _X.Y_ should be forward-compatible with any version _X.Y+n_). That is, an implementation written to be compliant with OME-Zarr 1.0 should be able to read a OME-Zarr _1.n_ fileset without needing to be explicitly updated to reflect the changes introduced in version _1.n_ – though it will of course ignore any _1.n_-specific data.
+
+Not taking extensions into account, the only way to achieve that is to (1) restrict what minor versions of the specification are allowed to change so that they can only _add_ new things (e.g. new fields, new allowed enum values), never _remove_ anything or _change the meaning_ of anything; and (2) mandate that implementations must not treat the presence of unknown things as an error, but instead silently ignore them.
+
+Extensions now provide another way of adding features while preserving forward-compatibility, raising the question of whether extensions should be the only way of making the specification evolve once version 1.0 is out.
+
+This would mean that new features could _only_ be introduced to the specification as extensions providing new types to 1.0-defined extension points, and that minor versions of the specification would basically be nothing more than the text of version 1.0 plus a list of promoted extensions.
+
+We are not, at this point, advocating for this path. We merely highlight it as a possibility to consider.
+
 <!--
 Think about what the natural extension and evolution of your proposal would be
 and how it would affect the specification and project as a whole in a holistic
