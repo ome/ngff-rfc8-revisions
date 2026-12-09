@@ -301,7 +301,9 @@ A locator MUST be an object with the following field:
 The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type) of the `Locator Step` interface.
 
 Each step is applied to the result of the previous step, or, for the first step, to the location and metadata document that contain the locator, and produces a result of its own.
-A locator locates the result of its last step: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array; for an object within a metadata document, such as a declaration selected by an `id` step, that object.
+A locator locates the result of its last step; if that result is a metadata document, the locator locates its [content node](#ome-zarr-envelope).
+With the step types defined by this RFC, the result can also be a Zarr array or a declaration selected by an `id` step.
+Custom step types MAY produce other results, e.g. a Parquet table or an object selected by a JSONPath expression (see [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type)).
 A locator that references a declaration in the same metadata document SHOULD consist of a single `id` step.
 For example, `{"steps": [{"type": "zarr", "path": "./raw"}]}` locates the content node of the Zarr group `./raw`.
 
