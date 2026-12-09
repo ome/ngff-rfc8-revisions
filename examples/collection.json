@@ -1,7 +1,7 @@
 {
   "ome": {
     "version": "0.9dev4",
-    "extensionManifest": [
+    "extension_manifest": [
       {
         "id": "https://napari.org/ngff/",
         "version": "1.0",
@@ -21,7 +21,7 @@
       "traits": [
         {
           "type": "scene",
-          "coordinateSystems": [
+          "coordinate_systems": [
             {
               "type": "coordinate_system",
               "id": "000004",
@@ -44,7 +44,7 @@
               ]
             }
           ],
-          "coordinateTransformations": [
+          "coordinate_transformations": [
             {
               "input": {
                 "steps": [
