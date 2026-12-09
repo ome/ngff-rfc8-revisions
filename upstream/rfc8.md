@@ -596,6 +596,7 @@ A node reference is more than a locator:
 #### `Trait` interface
 
 Each `Node` has a `traits` field that accepts a list of `Trait` objects.
+The [OME-Zarr envelope](#ome-zarr-envelope) has a `traits` field as well, for traits that apply to the metadata document as a whole (see [Document traits](#document-traits)).
 The node type and the traits of a node have separate roles.
 The node type defines the structure of a node: which fields it has and how readers traverse it and resolve its children.
 Traits define the function of a node: what the data represents and how it relates to other nodes, e.g. that a collection is a plate, a well or a scene, or that an image contains labels.
@@ -615,6 +616,8 @@ Trait fields are stored inside the trait object, not on the node.
 Readers that do not understand a trait MAY ignore it and still traverse the node based on its node type.
 
 This RFC defines one trait type: [`scene`](#scene-trait-type).
+Each trait type states whether it may be used on nodes, on the OME-Zarr envelope, or on both.
+Trait types defined by extensions that do not state this MAY only be used on nodes.
 
 The `type` field of a `Trait` is an extension point, so any extension can define its own traits following the rules set forth in the [“Extensions” section](#extensions).
 
@@ -622,7 +625,7 @@ The `type` field of a `Trait` is an extension point, so any extension can define
 #### OME-Zarr envelope
 
 The OME-Zarr envelope is the object stored under the `ome` key of a metadata document (see [Metadata storage](#metadata-storage)).
-It holds the document-level fields and a single `Node` in its `content` field.
+It holds the document-level fields, the document traits and a single `Node` in its `content` field.
 
 (rfcs:rfc8:ome-zarr-envelope-schema)=
 ##### Schema
@@ -631,12 +634,78 @@ It holds the document-level fields and a single `Node` in its `content` field.
 | - | - | - | - |
 | `"version"` | string | yes | Value MUST be the version of the OME-Zarr specification, as defined in previous spec versions. |
 | `"extensionManifest"` | array | no | Value MUST be an array of extension objects. MUST be present if the document uses extension-defined custom types. See [Extension manifest](#extension-manifest). |
+| `"traits"` | array | no | Value MUST be an array of `Trait` objects whose trait types may be used on the envelope. See [Document traits](#document-traits). |
 | `"content"` | object | yes | Value MUST be a `Node` object. |
 
 The `Node` stored in the `content` field is called the content node of the metadata document.
 It MUST be a node definition and has the same schema as any other node definition, e.g. one declared in the `nodes` field of a `collection` node.
-Document-level fields such as `version` and `extensionManifest` are not fields of the `Node` interface,
+Document-level fields such as `version`, `extensionManifest` and `traits` are not fields of the `Node` interface,
 so a node can be moved between documents (e.g. by replacing a node reference with the node definition it locates, or by splitting a node out into its own document) without adding or removing them.
+
+(rfcs:rfc8:document-traits)=
+##### Document traits
+
+The `traits` field of the envelope holds traits that apply to the metadata document as a whole rather than to its content node.
+Document traits follow the [`Trait` interface](#trait-interface) and use the same trait types as node traits, provided the trait type may be used on the envelope.
+
+- Document traits are not traits of the content node.
+  They do not travel with the content node when it is moved to another document,
+  and they are not merged into the traits of a [node reference](#node-definitions-and-node-references) that references the content node or a node declared in the document.
+- Declarations in document traits, e.g. coordinate systems, are declarations of the metadata document.
+  Their IDs MUST be unique within the document, including the IDs declared in the content node,
+  and they can be located like any other declaration, e.g. with `{"steps": [{"type": "id", "id": "…"}]}` from within the document
+  or with `{"steps": [{"type": "zarr", "path": "./raw"}, {"type": "id", "id": "…"}]}` from another document.
+- For a custom document trait whose extension sets [`mustUnderstand`](#the-mustunderstand-flag) to `true`, the object carrying the trait is the metadata document.
+
+For example, coordinate systems and transformations that relate a multiscale to an atlas can be stored as a document trait,
+next to the multiscale but outside of its node definition:
+
+```jsonc
+{
+  "ome": {
+    "version": "0.x",
+    "traits": [
+      {
+        "type": "scene",
+        "coordinateSystems": [
+          {
+            "type": "coordinate_system",
+            "id": "000004",
+            "name": "atlas",
+            "axes": [...]
+          }
+        ],
+        "coordinateTransformations": [
+          {
+            "type": "affine",
+            "affine": [...],
+            "input": {"steps": [{"type": "id", "id": "000002"}]},  // coordinate system "physical" of the multiscale
+            "output": {"steps": [{"type": "id", "id": "000004"}]}  // coordinate system "atlas" of the document trait
+          }
+        ]
+      }
+    ],
+    "content": {
+      "type": "multiscale",
+      "id": "000001",
+      "name": "brain",
+      "data": [...],
+      "coordinateSystems": [
+        {
+          "type": "coordinate_system",
+          "id": "000002",
+          "name": "physical",
+          "axes": [...]
+        }
+      ],
+      "coordinateTransformations": [...]
+    }
+  }
+}
+```
+
+A collection that references this multiscale does not see the `scene` trait as a trait of the multiscale,
+but it can locate the `atlas` coordinate system with `{"steps": [{"type": "zarr", "path": "./brain"}, {"type": "id", "id": "000004"}]}`.
 
 #### Metadata storage
 
@@ -1188,6 +1257,7 @@ The `scene` trait MUST be an object with the following fields:
 | `"coordinateTransformations"` | array | yes | Values MUST be valid instances of [`Coordinate Transformation`](#coordinate-transformation-interface) objects |
 
 A `scene` metadata object can be defined in the `traits` of a collection to enrich the collection with spatial information of the nodes within the collection.
+The `scene` trait may also be used as a [document trait](#document-traits) in the `traits` of the OME-Zarr envelope, to declare coordinate systems and transformations that belong to the metadata document but not to its content node.
 The `scene` trait allows to clearly distinguish between the spatial information pertaining to an individual multiscale image (which is stored in the `coordinateSystems` and `coordinateTransformations` fields of the multiscale node)
 and the spatial information pertaining to the collection of images (which is stored in the `scene` trait of the collection).
 
@@ -2634,7 +2704,7 @@ Future work on the extensibility system will be likely to include:
 
 This will likely happen in future revisions of the present RFC.
 
-**Limiting where specific traits can be used.** In the current proposal, any custom trait can be used on any node. We may consider a system (to be designed) allowing to express constraints about which trait can be used on which node type.
+**Limiting where specific traits can be used.** In the current proposal, any custom trait can be used on any node, and a trait type states whether it may also be used as a [document trait](#document-traits). We may consider a system (to be designed) allowing to express constraints about which trait can be used on which node type.
 
 If such a system is thought to be desirable, it will likely be added in future revisions of the present RFC.
 
