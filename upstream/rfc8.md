@@ -224,20 +224,7 @@ and the [`Downsampling Transformation` interface](#downsampling-transformation-i
 Each interface section states whether its `type` field is an extension point.
 Sections that define a type are titled by the value of its `type` field followed by the interface it belongs to, e.g. "`multiscale` Node type".
 
-(rfcs:rfc8:naming-conventions)=
-### Naming conventions
-
-This RFC follows the naming rules of [RFC-15](../15/index.md), which align OME-Zarr metadata with the snake_case keys of the Zarr v3 metadata in the same `zarr.json`:
-
-1. All multi-word keys under the `ome` key MUST be snake_case, i.e. match the regular expression `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`,
-   e.g. `coordinate_systems`, `coordinate_transformations`, `downsampling_transformations` and `extension_manifest`.
-2. Identifiers that the specification defines as values of `type` fields MUST follow the same rule,
-   e.g. `coordinate_system`, `map_axis` and `by_dimension`.
-3. Controlled-vocabulary values that are not `type` identifiers SHOULD use kebab-case for multi-word terms, i.e. match `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`.
-   Units MUST follow SI conventions as UDUNITS-2 names, e.g. `micrometer`.
-
-Keys and identifiers defined by [extensions](#extensions) are not subject to rules 1 and 2, but extensions SHOULD follow them as well.
-The local names of custom types are not affected; they are commonly written in UpperCamelCase, e.g. `ThinPlateSpline`.
+All keys and identifiers in this RFC follow the snake_case naming rules of [RFC-15](../15/index.md).
 
 ### Features deferred to subsequent sub-RFC
 
@@ -1319,8 +1306,6 @@ All custom types defined by an extension MUST have their own unique identifier, 
 > For example, if an extension with the identifier `https://example.org/my-ngff-extension/` defined a new type of coordinate transformation named `NonLinearTransform`, the identifier for the new type would be `https://example.org/my-ngff-extension/NonLinearTransform`, with `NonLinearTransform` being the type’s local name.
 
 Extensions that add functions to existing structures SHOULD define new trait types rather than new node types.
-
-Keys that an extension defines on its custom objects SHOULD be snake_case, following the [naming conventions](#naming-conventions) of the specification.
 New node types are intended for data whose structure cannot be represented by the existing node types.
 
 ### Extension points
@@ -2917,7 +2902,7 @@ v2 also:
 
 ### Changes after v2
 
-- Adopts the snake_case naming rules of [RFC-15](../15/index.md) (see [Naming conventions](#naming-conventions)) instead of deferring snake_case to a sub-RFC.
+- Adopts the snake_case naming rules of [RFC-15](../15/index.md) instead of deferring snake_case to a sub-RFC.
   Renamed keys: `coordinateSystems` → `coordinate_systems`, `coordinateTransformations` → `coordinate_transformations`,
   `downsamplingTransformations` → `downsampling_transformations`, `extensionManifest` → `extension_manifest`.
   Renamed coordinate transformation types in the type tier table: `mapAxis` → `map_axis`, `byDimension` → `by_dimension`.

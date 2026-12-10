@@ -416,12 +416,7 @@ A non-normative section on IO performance is added:
 
 ## 10. Naming conventions
 
-RFC-8 adopts the snake_case naming rules of [RFC-15](https://ngff.openmicroscopy.org/rfc/15/index.html) (RFC section: [Naming conventions](upstream/rfc8.md#naming-conventions)):
-
-- All multi-word keys under `ome` MUST be snake_case (`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`).
-- Specification-defined `type` identifiers MUST follow the same rule.
-- Multi-word controlled-vocabulary values SHOULD be kebab-case; units MUST be UDUNITS-2 names.
-- Extension-defined keys and identifiers are exempt, but extensions SHOULD use snake_case keys too.
+RFC-8 implements the snake_case naming rules of [RFC-15](https://ngff.openmicroscopy.org/rfc/15/index.html) (snake_case keys and spec-defined identifiers).
 
 Renamed in the RFC-8 text and examples:
 
