@@ -1337,15 +1337,15 @@ While specification-defined types are identified by short, ad-hoc keywords (e.g.
 
 > The `#` character was chosen as the separator notably because it is the delimiter that marks the “fragment identifier” of a URI (as per [RFC 3986 §3.5](https://www.rfc-editor.org/info/rfc3986/#section-3.5)). If the extension ID is a URI (which is what [we recommend](#extension-ids)), then a custom type defined by that extension can be considered a “fragment” of that extension.
 
-For example, if an extension with the ID `https://example.org/my-ngff-extension` defined a custom type of coordinate transformation, the type could be named `https://example.org/my-ngff-extension#NonLinearTransform`, with `NonLinearTransform` being the type’s local name.
+For example, if an extension with the ID `https://example.org/my-ngff-extension` defined a custom type of coordinate transformation, the type could be named `https://example.org/my-ngff-extension#non_linear_transform`, with `non_linear_transform` being the type’s local name.
 
 This naming scheme serves two purposes.
 
 (A) It strictly isolates the type(s) defined by one extension from all other types (either spec-defined or defined by another extension), thereby preventing conflicts across extensions (assuming the extension’s ID is unique, which it MUST be).
 
-Two extensions with IDs `https://example.org/my-ngff-extension` and `urn:oid:2.999.123` can both define a `Foo` node type, both types can be used simultaneously in the same OME-Zarr fileset. They are identified by `https://example.org/my-ngff-extension#Foo` and `urn:oid:2.999.123#Foo`, respectively, which leaves no room for ambiguity.
+Two extensions with IDs `https://example.org/my-ngff-extension` and `urn:oid:2.999.123` can both define a `foo` node type, both types can be used simultaneously in the same OME-Zarr fileset. They are identified by `https://example.org/my-ngff-extension#foo` and `urn:oid:2.999.123#foo`, respectively, which leaves no room for ambiguity.
 
-In the case of traits, if those same extensions both define a `Bar` trait type, both traits can be used, not only in the same OME-Zarr fileset, but on the same object within the fileset. This ensures that arbitrary metadata added by an extension are never at risk of clashing with the arbitrary metadata from another extension, even if the two extensions are developed completely independently with no explicit cooperation between their developers.
+In the case of traits, if those same extensions both define a `bar` trait type, both traits can be used, not only in the same OME-Zarr fileset, but on the same object within the fileset. This ensures that arbitrary metadata added by an extension are never at risk of clashing with the arbitrary metadata from another extension, even if the two extensions are developed completely independently with no explicit cooperation between their developers.
 
 (B) It unambiguously links a custom type to the extension that defines it.
 
@@ -1454,11 +1454,11 @@ The step does not depend on a previous step, so it is the first step of the loca
                     "ref": {
                         "steps": [
                             {
-                                "type": "https://ngff.example.org/omero#OMEROImage",
+                                "type": "https://ngff.example.org/omero#omero_image",
                                 "url": "https://omero.example.org/webclient/?show=image-48213",
                                 "host": "omero.example.org",
                                 "port": 4064,
-                                "imageId": 48213
+                                "image_id": 48213
                             }
                         ]
                     }
@@ -1480,7 +1480,7 @@ The JSON-Schema for that extension could be:
 ```jsonc
 {
     "$defs": {
-        "OMEROImage": {
+        "omero_image": {
             "description": "A locator step that points to an image on an OMERO server.",
             "properties": {
                 "type": {
@@ -1500,7 +1500,7 @@ The JSON-Schema for that extension could be:
                     "type": "number",
                     "default": 4064
                 },
-                "imageId": {
+                "image_id": {
                     "description": "The ID of the image on the OMERO server.",
                     "type": "number"
                 }
@@ -1509,7 +1509,7 @@ The JSON-Schema for that extension could be:
                 "type",
                 "url",
                 "host",
-                "imageId"
+                "image_id"
             ],
             "type": "object"
         }
@@ -1528,7 +1528,7 @@ imports:
     - linkml:types
 default_range: string
 classes:
-    OMEROImage:
+    omero_image:
         description: A locator step that points to an image on an OMERO server.
         attributes:
             type:
@@ -1545,7 +1545,7 @@ classes:
                 description: The TCP port to use when connecting to the server.
                 range: integer
                 ifabsent: int(4064)
-            imageId:
+            image_id:
                 description: The ID of the image on the OMERO server.
                 range: integer
                 required: true
@@ -1603,7 +1603,7 @@ In this example, a `https://ngff.example.com/transforms` extension defines a cus
                     ],
                     "coordinateTransformations": [
                         {
-                            "type": "https://ngff.example.com/transforms#ThinPlateSpline",
+                            "type": "https://ngff.example.com/transforms#thin_plate_spline",
                             "input": {"steps": [{"type": "id", "id": "000002"}]},
                             "output": {"steps": [{"type": "id", "id": "000003"}]},
                             "controlPoints": {
@@ -1666,13 +1666,13 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
                     "ref": {"steps": [{"type": "zarr", "path": "./nuclei"}]},
                     "traits": [
                         {
-                            "type": "https://viewer-a.example.com/settings#Layer",
+                            "type": "https://viewer-a.example.com/settings#layer",
                             "visible": true,
                             "opacity": 1.0,
                             "shader": "void main() { emitRGB(vec3(0.0, 0.0, toNormalized(getDataValue()))); }"
                         },
                         {
-                            "type": "https://viewer-b.example.org/rendering#Display",
+                            "type": "https://viewer-b.example.org/rendering#display",
                             "colormap": "blue",
                             "contrastLimits": [110, 3800],
                             "gamma": 1.0,
@@ -2899,7 +2899,7 @@ With such a constraint, if it makes sense for the data contained in a trait to b
 {
   "traits": [
     {
-      "type": "https://example.org/my-ngff-extension#MyCustomTrait",
+      "type": "https://example.org/my-ngff-extension#my_custom_trait",
       "my_data_items": [
         { /* trait-specific data item 1 */ },
         { /* trait-specific data item 2 */ },
@@ -2916,15 +2916,15 @@ instead of
 {
   "traits": [
     {
-      "type": "https://example.org/my-ngff-extension#MyCustomTrait",
+      "type": "https://example.org/my-ngff-extension#my_custom_trait",
       "my_data_item": { /* trait-specific data item 1 */ }
     },
     {
-      "type": "https://example.org/my-ngff-extension#MyCustomTrait",
+      "type": "https://example.org/my-ngff-extension#my_custom_trait",
       "my_data_item": { /* trait-specific data item 2 */ }
     },
     {
-      "type": "https://example.org/my-ngff-extension#MyCustomTrait",
+      "type": "https://example.org/my-ngff-extension#my_custom_trait",
       "my_data_item": { /* ... */ }
     }
   ]
