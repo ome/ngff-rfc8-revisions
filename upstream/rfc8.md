@@ -1365,6 +1365,14 @@ At such an extension point, a custom type may be used by specifying its name (co
 
 For example, the [locator steps](#locator-step-interface) proposed by this very RFC has an extension point: a step has a `type` field defined as accepting four values (`relative`, `zarr`, `json` and `id`); the value dictates how the entire step object is to be interpreted; and the specification explicitly states it is an extension point. An extension could then define a new, custom type of locator step.
 
+In the current state of the specification, the available extension points are:
+
+* the type of a [node](#node-interface), e.g. in the `content` field of the [OME-Zarr envelope](#ome-zarr-envelope) or in the `nodes` field of a [`collection` node](#collection-node-type);
+* the type of a [trait](#trait-interface), e.g. in the `traits` field of a [node](#node-interface) or of the [OME-Zarr envelope](#ome-zarr-envelope);
+* the type of a [coordinate transformation](#coordinate-transformation-interface), e.g. in the `coordinate_transformations` field of an [`scene` trait](#scene-trait-type);
+* the type of an [axis](#axis-interface), e.g. in the `axes` field of a [coordinate system object](#coordinate_system-declaration-type);
+* the type of a [locator step](#locator-step-interface), e.g. in the `steps` field of a [locator](#locator-interface).
+
 #### Extension manifest
 
 Any JSON file that makes use of extension-defined custom types MUST declare an extension manifest, which MUST list every extension used within the file. The manifest is stored under the `extensionManifest` key in the [OME-Zarr envelope](#ome-zarr-envelope).
