@@ -552,7 +552,7 @@ For example, a multiscale stored in `./nuclei` carries a trait of a viewer exten
       "id": "000001",
       "name": "nuclei",
       "traits": [
-        { "type": "https://viewer-a.example.com/settings/Layer", "visible": true, "opacity": 1.0 }
+        { "type": "https://viewer-a.example.com/settings#layer", "visible": true, "opacity": 1.0 }
       ],
       "data": [...],
       "coordinateSystems": [...],
@@ -573,8 +573,8 @@ A collection references it with its own name and traits:
     "name": "nuclei (overlay)",
     "ref": {"steps": [{"type": "zarr", "path": "./nuclei"}]},
     "traits": [
-      { "type": "https://viewer-a.example.com/settings/Layer", "visible": true, "opacity": 0.5 },
-      { "type": "https://viewer-b.example.org/rendering/Display", "colormap": "blue" }
+      { "type": "https://viewer-a.example.com/settings#layer", "visible": true, "opacity": 0.5 },
+      { "type": "https://viewer-b.example.org/rendering#display", "colormap": "blue" }
     ]
   }
 ]
