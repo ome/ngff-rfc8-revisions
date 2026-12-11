@@ -5,7 +5,7 @@
       "type": "multiscale",
       "id": "000002",
       "name": "raw",
-      "coordinateSystems": [
+      "coordinate_systems": [
         {
           "type": "coordinate_system",
           "id": "000005",
@@ -29,7 +29,7 @@
           ]
         }
       ],
-      "coordinateTransformations": [
+      "coordinate_transformations": [
         {
           "input": {
             "steps": [
@@ -75,7 +75,7 @@
               }
             ]
           },
-          "downsamplingTransformations": [
+          "downsampling_transformations": [
             {
               "type": "scale",
               "scale": [
