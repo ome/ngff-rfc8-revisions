@@ -2131,6 +2131,25 @@ A node type for images that only contain a single resolution level is deferred t
 
 These changes are breaking changes to the core of the OME-Zarr specification.
 
+### Open question: ID shorthand for locators
+
+A same-document reference currently needs a full locator object, e.g. `{"steps": [{"type": "id", "id": "000002"}]}`.
+It has been proposed ([ome/ngff-rfc8-revisions#82](https://github.com/ome/ngff-rfc8-revisions/pull/82)) to also allow a plain ID string such as `"000002"` in any locator field, as a shorthand for a locator with a single `id` step.
+
+Arguments for the shorthand:
+
+- Simple cases, which make up most of the data, stay short and readable for humans.
+- Zarr uses a similar pattern for codecs (`"bytes"` vs. `{"name": "bytes"}`), which implementations normalize during (de)serialization.
+
+Arguments against the shorthand:
+
+- Every locator field gets two forms, which adds branches to parsers (e.g. `def get_location() -> str | Locator`), choices for writers, and "if it is a string … if it is an object …" prose throughout the specification.
+- RFC-5 had a similar shorthand for coordinate transformation inputs and outputs and removed it because of the resulting inconsistencies.
+- Syntactic sugar at the serialization level makes it harder to model OME-Zarr in schema languages such as LinkML ([ome/ngff#510](https://github.com/ome/ngff/issues/510)).
+- The shorthand only helps people who write metadata by hand. Many users read `zarr.json` with a plain JSON parser and ad-hoc code instead of an OME-Zarr library; for them, both forms leak into their code.
+- Implementations that do not normalize the shorthand away get union types such as `str | Locator` in their APIs, which is awkward in statically typed languages.
+- Generic libraries cannot normalize locator fields of extensions they do not know, so code that handles those extensions always sees both forms. If the shorthand is adopted, extensions should be able to opt their locator fields out of it.
+
 <!--
 * What are the costs of implementing this proposal?
 * What known risks exist? What factors may complicate your project? Include:
