@@ -555,7 +555,7 @@ For example, a multiscale stored in `./nuclei` carries a trait of a viewer exten
       "id": "000001",
       "name": "nuclei",
       "traits": [
-        { "type": "https://viewer-a.example.com/settings/Layer", "visible": true, "opacity": 1.0 }
+        { "type": "https://viewer-a.example.com/settings#layer", "visible": true, "opacity": 1.0 }
       ],
       "data": [...],
       "coordinate_systems": [...],
@@ -576,8 +576,8 @@ A collection references it with its own name and traits:
     "name": "nuclei (overlay)",
     "ref": {"steps": [{"type": "zarr", "path": "./nuclei"}]},
     "traits": [
-      { "type": "https://viewer-a.example.com/settings/Layer", "visible": true, "opacity": 0.5 },
-      { "type": "https://viewer-b.example.org/rendering/Display", "colormap": "blue" }
+      { "type": "https://viewer-a.example.com/settings#layer", "visible": true, "opacity": 0.5 },
+      { "type": "https://viewer-b.example.org/rendering#display", "colormap": "blue" }
     ]
   }
 ]
@@ -1276,51 +1276,107 @@ The solution to that risk is _not_ to “close down” OME-Zarr, to mandate impl
 
 The manageability aspect is important because an extensibility system alone cannot prevent (a) the risk of a fragmented ecosystem, with an uncontrolled proliferation of redundant extensions; (b) the risk of uninterpretable extensions, that cannot be understood beyond their originating implementations. Instead, the OME-Zarr community will need to take steps to actively monitor the extension ecosystem and intervene as needed to try avoiding redundant or concurrent extensions in favour of promoting cooperation.
 
-In short, we propose that OME-Zarr should offer a system of _manageable_ extensibility, which would be preferred over the _de facto_ extensibility that is already offered by the very nature of OME-Zarr.
+In short, we propose that OME-Zarr should offer a system of _manageable_ extensibility with _minimal friction_, which would be preferred over the _de facto_ extensibility that is already offered by the very nature of OME-Zarr.
 
-This proposal requires that extensions be treated as first-class objects within the OME-Zarr specification, which is the purpose of this section of the present RFC.
+> In the rest of this document, the word “extension” will be understood as referring strictly to “an extension compliant with the extensibility mechanism proposed in this RFC”, ignoring all other possibilities of extensions.
 
-In the rest of this document, the word “extension” will be understood as referring strictly to “an extension compliant with the proposed extensibility mechanism”, ignoring all other possibilities of extensions.
+#### Manageability
 
-#### Desired characteristics for OME-Zarr’s extensibility mechanism
+At the level of OME-Zarr implementations, “manageable extensions” means essentially two things.
 
-(These characteristics are _not_ listed in any particular order.)
+(A) Extensions can be manipulated as first-class entities.
 
-1. Anyone can define an extension. Prior permission is not required.
-2. An extension can extend another extension, without arbitrary limits as to the “depth” of an extension chain.
-3. Data from an extension must be preserved by all implementations – including implementations that are not explicitly aware of that particular extension. OME-Zarr readers must be able to pass unknown extensions’ data down to their client code.
-4. Extensions must be unambiguously identifiable.
-5. An OME-Zarr reader must be able to quickly determine (and report to client code) the extensions that are being used within an OME-Zarr fileset, if any.
-6. OME-Zarr implementations must be able to unambiguously state which extensions they explicitly support, preferably in machine-readable form.
-7. Any extension must be clearly documented. The documentation must state what additional data the extension is intended to store, the purpose of such data, and where to find them.
-8. Any extension must provide a formal schema describing the shape of its data and allowing even an implementation that does not explicitly support the extension to perform basic validation of the extension’s data.
-9. An extension should have a way to self-declare how “important” the extension is for a correct understanding of the OME-Zarr fileset in which it is used.
-10. The extensibility mechanism must ensure the absence of naming conflicts between two extensions developed independently.
-11. There must be a reasonably straightforward way to “promote” an extension so that it becomes part of the next version of the OME-Zarr specification, if there is agreement among the OME-Zarr community (as reached, most likely, through the existing RFC process) about the usefulness of the extension.
-12. The promotion of an extension must not invalidate existing data created before the extension was promoted.
+In turn, this means that:
 
-### Extension and custom type identifiers
+- we can always know that extensions are being used in a given OME-Zarr fileset;
+- we can know precisely which extensions are being used;
+- we can know which parts of the data “belongs” to which extension;
 
-An extension MUST have a unique identifier, which SHOULD be an absolute URI that SHOULD end with either `#` or `/`.
+all of that, even when using an OME-Zarr implementation that does not explicitly support any of the extensions being used.
 
-All custom types defined by an extension MUST have their own unique identifier, which MUST be built by appending a type-specific suffix (the type’s _local name_, within the context of the extension that defines it) to the extension’s identifier.
+It also means, by corollary, that extension-specific data can be “explorable”: even an implementation that does not explicitly support a given extension can still show the data coming from that extension.
 
-> For example, if an extension with the identifier `https://example.org/my-ngff-extension/` defined a new type of coordinate transformation named `NonLinearTransform`, the identifier for the new type would be `https://example.org/my-ngff-extension/NonLinearTransform`, with `NonLinearTransform` being the type’s local name.
+(B) There can be no cross-extension conflicts.
 
-Extensions that add functions to existing structures SHOULD define new trait types rather than new node types.
-New node types are intended for data whose structure cannot be represented by the existing node types.
+Independently developed extensions can always co-exist within the same OME-Zarr fileset, without any risk of one extension overwriting the data from another extension or other similar issues.
 
-### Extension points
+#### Minimal friction
+
+While it is clear that, in order to be manageable, OME-Zarr extensions will have to follow some rules, those rules must be as friction-less as possible.
+
+Any friction during the development of an extension, especially if the friction is – or appears to be – somewhat arbitrary, can push developers away from the manageable extensibility system, and instead lead them to do things their own way in their own corners, using the aforementioned _de facto_ extensibility inherent to OME-Zarr (where there is no friction at all, but where the result is an “extension” that is not manageable at all by any implementation that is not explicitly aware of it).
+
+Under the system proposed in this RFC, the rules an extension developer has to comply with are:
+
+- the extension must have a unique ID – we deliberately don’t set any hard constraint on what the ID must look like or how it must be minted, though we do [recommend](#extension-ids) that it should be a URI of any kind;
+- the extension must be declared in a dedicated [“extension manifest”](#extension-manifest) in every OME-Zarr file where it is used;
+- extension-specific metadata can only be inserted at well-defined [“extension points”](#extension-points).
+
+We believe those rules are reasonable enough and don’t create a disproportionate burden for extension developers.
+
+### The extension system
+
+This section describes how OME-Zarr extensions are declared and used in an OME-Zarr dataset, and lays out expectations for implementations when encountering extensions - particularly unknown ones.
+
+Each extension used in a dataset is declared in an [extension manifest](#extension-manifest) alongside metadata about the extension itself including the extension's ID, a schema and a homepage. Throughout the dataset, [extension-defined or custom types](#extension-defined-types) – new objects defined by the extension – are used at [extension points](#extension-points) defined by the core specification. To ensure the unicity among different extensions of these custom types, each type's name is constructed by concatenating the extension ID with a shorter [local name](#custom-type-names).
+
+#### Extension-defined types
+
+In a nutshell, an OME-Zarr extension can only do one thing: provide new object types to supplement those already defined in the OME-Zarr specification. Whenever the specification states that a `type` field within an object is an [“extension point”](#extension-points), an extension-defined type (also called a “custom type”) can be used instead of one of the pre-defined types.
+
+An extension can then define, depending on its purpose, some custom types of [nodes](#node-interface), custom types of [coordinate transformations](#coordinate-transformation-interface), custom types of [axes](#axis-interface), etc.
+
+A somewhat special case is the case of [trait](#trait-interface) types. Several objects in the specification can accept an array of “trait” objects, where the type of trait is an extension point. This is intended to allow an extension to add arbitrary metadata to any such object, simply by defining a custom type of trait. That custom trait can be designed to hold any metadata the extension needs to represent, and can then be added to the `traits` field of another object.
+
+It should be noted that, technically, traits are not, in fact, special at all. A custom type of trait works exactly like a custom type of node or a custom type of coordinate transformations. The difference lies solely in that traits are specifically intended to add arbitrary metadata to any trait-accepting object, whereas other custom types are rather intended to provide custom behaviours at well-defined points of the specification.
+
+#### Custom type names
+
+While specification-defined types are identified by short, ad-hoc keywords (e.g. `collection`, `multiscale`, etc.), custom types are identified by a name made by concatenating:
+
+- the extension’s own ID,
+- the `#` character,
+- the type’s “local name” – freely chosen by the extension’s developers, with the constraint that it MUST NOT contain a `#` character.
+
+> The `#` character was chosen as the separator notably because it is the delimiter that marks the “fragment identifier” of a URI (as per [RFC 3986 §3.5](https://www.rfc-editor.org/info/rfc3986/#section-3.5)). If the extension ID is a URI (which is what [we recommend](#extension-ids)), then a custom type defined by that extension can be considered a “fragment” of that extension.
+
+For example, if an extension with the ID `https://example.org/my-ngff-extension` defined a custom type of coordinate transformation, the type could be named `https://example.org/my-ngff-extension#non_linear_transform`, with `non_linear_transform` being the type’s local name.
+
+This naming scheme serves two purposes.
+
+(A) It strictly isolates the type(s) defined by one extension from all other types (either spec-defined or defined by another extension), thereby preventing conflicts across extensions (assuming the extension’s ID is unique, which it MUST be).
+
+Two extensions with IDs `https://example.org/my-ngff-extension` and `urn:oid:2.999.123` can both define a `foo` node type, both types can be used simultaneously in the same OME-Zarr fileset. They are identified by `https://example.org/my-ngff-extension#foo` and `urn:oid:2.999.123#foo`, respectively, which leaves no room for ambiguity.
+
+In the case of traits, if those same extensions both define a `bar` trait type, both traits can be used, not only in the same OME-Zarr fileset, but on the same object within the fileset. This ensures that arbitrary metadata added by an extension are never at risk of clashing with the arbitrary metadata from another extension, even if the two extensions are developed completely independently with no explicit cooperation between their developers.
+
+(B) It unambiguously links a custom type to the extension that defines it.
+
+Given an extension, one can easily find all the data specific to that extension: simply get all the objects whose type name is derived from that extension’s ID.
+
+Conversely, given a custom type, finding its defining extension only requires extracting the extension ID from the type’s name (everything before the last `#` character).
+
+Implementations can rely on that link to allow exploring extension data, even without explicit support for the extensions that are being used.
+
+#### Extension points
 
 Custom types can be used in lieu of existing types defined by the specification, at defined extension points.
 
 An extension point is a `type` field within an object where (1) the value of the `type` field dictates how the rest of the object is to be interpreted, and (2) the OME-Zarr specification explicitly states that the allowed values in the `type` field “MAY be extended” (exact phrasing does not matter as long as the intention is clear).
 
-At such an extension point, a custom type may be used by specifying its identifier in the `type` field, in lieu of one of the values allowed by the specification. The custom type, as defined by the extension it belongs to, will then dictate how the object is to be interpreted.
+At such an extension point, a custom type may be used by specifying its name (constructed [as explained above](#custom-type-names)) in the `type` field, in lieu of one of the values allowed by the specification. The custom type, as defined by the extension it belongs to, will then dictate how the object is to be interpreted.
 
-For example, the [locator steps](#locator-step-interface) proposed by this very RFC have an extension point: a step has a `type` field defined as accepting four values (`relative`, `zarr`, `json` and `id`); the value dictates how the entire step object is to be interpreted; and the specification explicitly states it is an extension point. An extension could then define a new, custom type of locator step.
+For example, the [locator steps](#locator-step-interface) proposed by this very RFC has an extension point: a step has a `type` field defined as accepting four values (`relative`, `zarr`, `json` and `id`); the value dictates how the entire step object is to be interpreted; and the specification explicitly states it is an extension point. An extension could then define a new, custom type of locator step.
 
-### Extension manifest
+In the current state of the specification, the available extension points are:
+
+* the type of a [node](#node-interface), e.g. in the `content` field of the [OME-Zarr envelope](#ome-zarr-envelope) or in the `nodes` field of a [`collection` node](#collection-node-type);
+* the type of a [trait](#trait-interface), e.g. in the `traits` field of a [node](#node-interface) or of the [OME-Zarr envelope](#ome-zarr-envelope);
+* the type of a [coordinate transformation](#coordinate-transformation-interface), e.g. in the `coordinate_transformations` field of an [`scene` trait](#scene-trait-type);
+* the type of an [axis](#axis-interface), e.g. in the `axes` field of a [coordinate system object](#coordinate_system-declaration-type);
+* the type of a [locator step](#locator-step-interface), e.g. in the `steps` field of a [locator](#locator-interface).
+
+#### Extension manifest
 
 Any JSON file that makes use of extension-defined custom types MUST declare an extension manifest, which MUST list every extension used within the file. The manifest is stored under the `extension_manifest` key in the [OME-Zarr envelope](#ome-zarr-envelope).
 
@@ -1335,7 +1391,7 @@ The manifest MUST be an array of extension objects. Each listed extension MUST b
 
 | Field | Type | Required? | Notes |
 | - | - | - | - |
-| `"id"` | string | yes | Identifier for the extension. SHOULD be an absolute URI. MUST be unique within the manifest. |
+| `"id"` | string | yes | Identifier for the extension. MUST be unique within the manifest. |
 | `"version"` | string | yes | Version of the extension used in the document. |
 | `"name"` | string | no | Short human-readable name, for display. |
 | `"description"` | string | no | One-sentence human-readable description of the extension. |
@@ -1352,19 +1408,19 @@ Each item in the `schemas` list MUST be an object with the following fields:
 
 Future versions of this specification may add new types of schemas.
 
-#### Use of schemas
+##### Use of schemas
 
 An extension MUST provide at least one schema in one of the supported schema definition languages (currently `linkml` or `jsonschema`).
 
-When using a JSON-Schema, every custom object type defined by the extension MUST be formally described in an entry within the `$defs` key of the JSON-Schema, where the name of the entry MUST match the custom type’s local name.
+When using a [JSON Schema](https://json-schema.org), every custom object type defined by the extension MUST be formally described in an entry within the `$defs` key of the JSON Schema, where the name of the entry MUST match the custom type’s local name.
 
-When using a LinkML schema, every custom object type defined by the extension MUST be formally described by a LinkML class definition whose name MUST match the custom type’s local name.
+When using a [LinkML schema](https://linkml.io/), every custom object type defined by the extension MUST be formally described by a LinkML class definition whose name MUST match the custom type’s local name.
 
 Readers that do not explicitly support an extension MAY use the provided schema(s) to attempt to validate the extension’s data. If they do so, they SHOULD treat any validation error the same way as they would treat any non-compliant data.
 
 Viewers that do not explicitly support an extension MAY use the provided schema(s) to display the extension’s data in a meaningful way, for example by using any provided human-readable labels and descriptions for the objects and fields that make up the extension’s data.
 
-#### The `important` flag
+##### The `important` flag
 
 Some extensions are intended to only add non-essential information, such as a viewer’s display settings, or a description of how the image was acquired. A reader that ignores such extensions can still interpret the rest of the data correctly. Other extensions may change what the data _means_, e.g. a coordinate transformation the reader cannot apply, or pixel values that are not intensities. A reader that ignores those would be at risk of misleading its users. The `important` flag lets writers state which case applies for any given extension.
 
@@ -1376,7 +1432,7 @@ The `important` flag does not nominally affect the behaviour an implementation s
 
 #### A custom locator step
 
-This example illustrates an extension with ID `https://ngff.example.org/omero/` that adds a custom type of locator step that points to an image on an OMERO server rather than to a file.
+This example illustrates an extension with ID `https://ngff.example.org/omero` that adds a custom type of locator step that points to an image on an OMERO server rather than to a file.
 The step does not depend on a previous step, so it is the first step of the locator. It resolves to the metadata document of the OMERO image.
 
 ```jsonc
@@ -1385,7 +1441,7 @@ The step does not depend on a previous step, so it is the first step of the loca
         "version": "0.x",
         "extension_manifest": [
             {
-                "id": "https://ngff.example.org/omero/",
+                "id": "https://ngff.example.org/omero",
                 "version": "0.3",
                 "name": "OMERO connector extension for OME-Zarr",
                 "description": "An extension to allow referring to remote OMERO images from within an OME-Zarr image.",
@@ -1409,7 +1465,7 @@ The step does not depend on a previous step, so it is the first step of the loca
                     "ref": {
                         "steps": [
                             {
-                                "type": "https://ngff.example.org/omero/OMEROImage",
+                                "type": "https://ngff.example.org/omero#omero_image",
                                 "url": "https://omero.example.org/webclient/?show=image-48213",
                                 "host": "omero.example.org",
                                 "port": 4064,
@@ -1435,7 +1491,7 @@ The JSON-Schema for that extension could be:
 ```jsonc
 {
     "$defs": {
-        "OMEROImage": {
+        "omero_image": {
             "description": "A locator step that points to an image on an OMERO server.",
             "properties": {
                 "type": {
@@ -1475,7 +1531,7 @@ The JSON-Schema for that extension could be:
 A LinkML schema for the same extension, if one were provided, could be:
 
 ```yaml
-id: https://ngff.example.org/omero/
+id: https://ngff.example.org/omero#
 name: OMERO connector extension for OME-Zarr
 prefixes:
     linkml: https://w3id.org/linkml/
@@ -1483,7 +1539,7 @@ imports:
     - linkml:types
 default_range: string
 classes:
-    OMEROImage:
+    omero_image:
         description: A locator step that points to an image on an OMERO server.
         attributes:
             type:
@@ -1508,7 +1564,7 @@ classes:
 
 #### A custom coordinate transformation type
 
-In this example, a `https://ngff.example.com/transforms/` extension defines a custom type of coordinate transformation that uses the “thin plate spline” technique.
+In this example, a `https://ngff.example.com/transforms` extension defines a custom type of coordinate transformation that uses the “thin plate spline” technique.
 
 ```jsonc
 {
@@ -1516,7 +1572,7 @@ In this example, a `https://ngff.example.com/transforms/` extension defines a cu
         "version": "0.x",
         "extension_manifest": [
             {
-                "id": "https://ngff.example.com/transforms/",
+                "id": "https://ngff.example.com/transforms",
                 "version": "0.1",
                 "name": "OME-Zarr additional transforms",
                 "description": "An extension providing additional coordinate transformations.",
@@ -1558,7 +1614,7 @@ In this example, a `https://ngff.example.com/transforms/` extension defines a cu
                     ],
                     "coordinate_transformations": [
                         {
-                            "type": "https://ngff.example.com/transforms/ThinPlateSpline",
+                            "type": "https://ngff.example.com/transforms#thin_plate_spline",
                             "input": {"steps": [{"type": "id", "id": "000002"}]},
                             "output": {"steps": [{"type": "id", "id": "000003"}]},
                             "control_points": {
@@ -1584,7 +1640,7 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
         "version": "0.x",
         "extension_manifest": [
             {
-                "id": "https://viewer-a.example.com/settings/",
+                "id": "https://viewer-a.example.com/settings",
                 "version": "0.1",
                 "name": "Viewer-A visualisation settings",
                 "description": "An extension to store Viewer A-specific settings into an OME-Zarr image",
@@ -1597,7 +1653,7 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
                 ]
             },
             {
-                "id": "https://viewer-b.example.org/rendering/",
+                "id": "https://viewer-b.example.org/rendering",
                 "version": "0.2",
                 "name": "Viewer-B visualisation settings",
                 "description": "An extension to store Viewer B-specific settings into an OME-Zarr image",
@@ -1621,13 +1677,13 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
                     "ref": {"steps": [{"type": "zarr", "path": "./nuclei"}]},
                     "traits": [
                         {
-                            "type": "https://viewer-a.example.com/settings/Layer",
+                            "type": "https://viewer-a.example.com/settings#layer",
                             "visible": true,
                             "opacity": 1.0,
                             "shader": "void main() { emitRGB(vec3(0.0, 0.0, toNormalized(getDataValue()))); }"
                         },
                         {
-                            "type": "https://viewer-b.example.org/rendering/Display",
+                            "type": "https://viewer-b.example.org/rendering#display",
                             "colormap": "blue",
                             "contrast_limits": [110, 3800],
                             "gamma": 1.0,
@@ -1641,11 +1697,115 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
 }
 ```
 
+### Recommendations for extension designers
+
+As its name implies, this section is primarily intended for people willing to create OME-Zarr extensions. What follows are _recommendations_ only, because none of it is really enforceable by an OME-Zarr implementation – any attempt to enforce those recommendations would be a source of friction, which we are [keen to avoid](#minimal-friction).
+
+#### Extension IDs
+
+Extension IDs are a critical component of the proposed extensibility system.
+
+In effect, they need to be _globally unique_: two extensions must not have the same ID. If two extensions happened to have the same ID, then:
+
+- the two extensions could never be used in the same OME-Zarr document;
+- even when only one extension is used in a given OME-Zarr document, implementations would have no way of knowing _which_ of the two identically identified extensions is the one being used.
+
+> Formally, this RFC only requires that extension IDs be unique _within a given OME-Zarr fileset_ (more precisely, within an [extension manifest](#extension-manifest)), because that is the only thing an OME-Zarr implementation can actually enforce. How to ensure that extension IDs are _globally_ unique is out of reach for OME-Zarr implementations. Global uniqueness of extension IDs is a concern for the OME-Zarr community as a whole (and extension developers in particular), not a concern for OME-Zarr implementations.
+
+How, then, can we ensure that extension IDs are in effect globally unique?
+
+Global uniqueness of identifiers is not, of course, a new problem specific to OME-Zarr. Well-known solutions to this problem include:
+
+- having a central registry of extensions which takes care of allocating unique IDs;
+- mandating that IDs must be random IDs picked up in a space that is large enough that for all purposes the risk of colliding IDs is virtually nil (e.g. [UUIDs](https://www.rfc-editor.org/info/rfc9562/)).
+
+We reject the use of a central registry for the purpose of allocating extension IDs. Either the use of such a registry would be mandatory (“implementations MUST reject an unregistered extension”), which would cause too much friction, or the registry would be informative only (implementations do not have to check whether an extension is registered), in which case the registry would not really do anything to ensure uniqueness of extension IDs.
+
+We also believe that mandating the use of UUIDs would be too prescriptive.
+
+Instead, we favour a system where the decision is, in effect, left to individual extension developers, but with a recommendation that extension IDs should be [**URIs**](https://www.rfc-editor.org/info/rfc3986/).
+
+URIs as extension IDs will give extension developers the flexibility of deciding for themselves which uniqueness scheme they want to use. Unicity will be ensured, as long as the rules for whichever scheme they choose are respected.
+
+Randomness-based, registration-less identifiers will be possible through the `urn:uuid:` scheme (e.g., `urn:uuid:1D2845F8-DF2F-41B2-9744-83E4348D5D99`). Non-random IDs will be possible through various schemes, offering a choice of the authority used to guarantee uniqueness, for example:
+
+- `https:` scheme for DNS-based unique names (e.g. `https://example.org/my-ngff/extension`);
+- `doi:` scheme for [Digital Object Identifiers](https://www.doi.org/) (e.g. `doi:10.NNNN/XXX`);
+- `urn:oid:` scheme for [Object Identifiers](https://oid-base.com/) (e.g. `urn:oid:2.999.123`);
+- etc.
+
+Conceptually, this soluton is akin to using the [IANA registry of URI schemes](https://www.iana.org/assignments/uri-schemes) as the root node of a distributed registry.
+
+This recommendation to use URIs provides the following guarantees:
+
+- Collisions between extension IDs are completely avoided for all _well-behaved actors_ (extension developers who follow the recommendation of using URIs for their extension ID and who follow the rules of the URI scheme they chose).
+- Collisions are only possible between _careless actors_ (extension developers who either don’t use a URI scheme at all, or use a URI scheme without following its uniqueness rules).
+- Importantly, a careless actor cannot cause a conflict with a well-behaved actor, unless they _deliberately_ choose to use someone else’s namespace – in which case they are not merely a careless actor, they are an _ill-intentioned actor_.
+
+We believe this is an acceptable compromise between (a) the need for global uniqueness of extension IDs and (b) the need for a simple, friction-less system.
+
+> The absence of guaranteed protection against “ill-intentioned actors” is regrettable, but it’s unclear whether any other ID scheme could in fact provide protection against such actors. Even a mandatory central registry that would have sole authority to allocate IDs would not do, because there would be nothing preventing an ill-intentioned actor from deliberately re-using the registry-allocated ID of a pre-existing extension.
+
+An additional benefit of using URIs for extension IDs is that it opens the possibility, should that be desired, to distinguish extensions by their URI namespace.
+
+For example, we could have a dedicated namespace in the `https:` scheme for “community-initiated” extensions, to distinguish extensions that are created after initial agreement of (a part of) the OME-Zarr community (several members of the community agreeing that OME-Zarr is lacking something and proposing an extension to fill the gap) from the general case of extensions created by anyone. Whether such a distinction would be useful is open to discussion, but should it be desired, it could easily be done, without requiring any technical change to the specification (e.g., no updates to the definition of the [extension manifest](#extension-manifest)), by reserving a namespace (maybe something like `https://omezarr.openmicroscopy.org/community/`) for such extensions, and deciding that minting an ID under that namespace requires some agreement from the community. This would seem to contradict the requirement that no agreement is ever needed to create an extension, but this would in fact be acceptable because agreement would only be needed to create an extension _in the “community-initiated extensions” namespace_ – anyone would still be free to create extensions with IDs outside of that namespace.
+
+Lastly, and though this is not an explicit requirement of the proposed extensibility system (or of OME-Zarr in general), URIs for extension IDs would also facilitate making OME-Zarr data (including any extension-defined data) available in [RDF](https://www.w3.org/TR/rdf11-primer/) (for connection with the semantic web), since any URI is, by definition, a legal identifier for a RDF resource.
+
+#### Versioning of extensions
+
+OME-Zarr as a whole is intended to be
+
+- backward-compatible: an OME-Zarr reader compliant with OME-Zarr _1.x_ can read data compliant with any prior minor version _1.x-n_;
+- forward-compatible: an OME-Zarr reader compliant with OME-Zarr _1.x_ can read data compliant with any later minor version _1.x+n_ (ignoring anything that was added to the specification after version _1.x_).
+
+(See [RFC-13](https://ngff.openmicroscopy.org/rfc/13/index.html) for details.)
+
+It is therefore strongly recommended that extension developers adopt a similar principle with their extensions.
+
+That is, once an extension has been made available, it may only be changed in such a way that interoperability with any previous version is preserved. If breaking changes are needed at some point, then a _new_ extension should be designed instead, with a distinct extension ID.
+
+> If the extension ID is a URI ([as recommended](#extension-ids)), and if the selected URI scheme allows it, then it may be a good idea to embed the “major” version number of the extension directly in the URI (e.g. `https://example.org/my-ngff-extension/v2`), thereby ensuring that bumping the major version number results in a new, distinct extension ID.
+
+The `version` field within the [extension manifest](#extension-manifest) can then be used to distinguish between minor, compatible versions.
+
+Failing to follow this recommendation (by introducing breaking changes in different versions of an extension with the same ID) would make an extension more difficult to explicitly support by implementation developers (since they will have to keep track of the breaking changes between versions), and may ultimately result in developers deciding that supporting such an extension is not worth the effort.
+
+Whether this recommendation is followed or not, the versioning policy of an extension should be clearly stated in the extension’s documentation, so that would-be implementers know what to expect.
+
+#### Extensibility of extensions
+
+Extensions can themselves be extensible.
+
+Any extension is free to define its own [extension points](#extension-points) as needed, that could be used by _another_, independent extension that provides its own custom types for the original extension’s extension points.
+
+This includes the use of [traits](#trait-interface): whenever an extension defines an object, it is free to decide whether that object should accept a `traits` field intended to store arbitrary traits (including traits defined by any other extension).
+
+It is the responsibility of the extension’s designers to clearly document what are the extension’s extension points (if any), so that developers wishing to implement support for that extension know whether to expect custom types – the same way that it is the responsibility of the OME-Zarr specification to clearly define what are the extension points in the specification itself.
+
+#### Scope of an extension
+
+An OME-Zarr extension can have a “narrow” focus, and define only a handful of custom types – maybe even only one custom type.
+
+Conversely, an extension can also have an overly broad scope, and define a large set of custom types intended to do “everything that the extension’s designer has always wanted to do with OME-Zarr, and that could not be done with the specification alone”.
+
+Technically, there are no differences between a “narrow-focused” extension that does only one thing and a “large-scoped” extension that scratches all its designer’s itches at once. We expect both kinds of extensions (and everything in between) to be developed within the OME-Zarr community.
+
+However, we tentatively suggest that several narrow-focused extensions are, in general, preferable over a single, large-scoped one.
+
+#### Reasonable usage of the `important` flag
+
+The [`important` flag](#the-important-flag) is intended to allow the designer of an extension to mark it as being “important” for correctly understanding the data containing in an OME-Zarr fileset.
+
+Extension designers should be mindful of using that flag sparingly, even if they are convinced that their extension is the most important of all. If all extensions were to be marked as “important”, then this would defeat the purpose of that flag.
+
+We suggest that extension developers ask themselves a question along the lines of “is there a risk of catastrophically misinterpreting the data if the OME-Zarr application does not specifically know about this extension?” before setting the `important` flag.
+
 ## Type tiers
 
-All object types that may be found in an OME-Zarr JSON file ultimately belong to one of two categories: **built-in types**, which are defined by the OME-Zarr specification, and **custom types**, which are defined by [extensions](#extensions).
+All object types that may be found in an OME-Zarr JSON file ultimately belong to one of two categories: **built-in types**, which are defined by the OME-Zarr specification, and **custom types**, which are [defined by extensions](#extension-defined-types).
 
-Built-in types are identified by a specification-defined keyword, while custom types are identified by an identifier derived from the identifier of the extension that defines them, as explained in the [“Extensions” section](#extension-and-custom-type-identifiers).
+Built-in types are identified by a specification-defined keyword, while custom types are identified by a name derived from the identifier of the extension that defines them, as explained in the [“Custom type names” section](#custom-type-names).
 
 Built-in types can further be subdivided into **core types**, **recommended types**, and **optional types**. As the name suggests, the difference between the three categories lies in what is required from OME-Zarr implementations: a compliant OME-Zarr implementation MUST support all core types, SHOULD support recommended types, and MAY support optional types.
 
@@ -2231,7 +2391,7 @@ For these reasons, the RFC adopts a simpler custom format and a custom type syst
 
 An initial version of this RFC proposed that third parties could extend the specification by (1) registering an extension prefix into a registry maintained by the community and (2) prepend the registered prefix to any type name they wish to create.
 
-This was abandoned in favour of (1) mandating that custom types be identified by an identifier that is derived from an _extension_ identifier, where the extension is itself declared in the _extension manifest_; and (2) recommending that extension identifiers (and therefore custom type identifiers) be URI-based. This better meets the [desired characteristics](#desired-characteristics-for-ome-zarrs-extensibility-mechanism) for OME-Zarr extensibility, as set forth in the June 2026 Heidelberg hackathon.
+This was abandoned in favour of (1) isolating all extension-specific metadata in separate custom types, (2) mandating that those custom types be identified by a name that is derived from an extension identifier, where the extension itself is declared in the “extension manifest”, and (3) recommending that extension identifiers (and therefore custom type names) be URI-based. This provides better guarantees against naming conflicts, without a need for a central registry and therefore with less friction.
 
 ### Prefixed attribute keys
 
@@ -2618,8 +2778,10 @@ Shortened version from https://gist.githubusercontent.com/will-moore/fe0e260544b
 
 The design of the [extensibility mechanism](#extensions) was influenced by:
 
-- the [OME-Zarr Extensibility Manifesto](https://github.com/gouttegd/yamf-playground/blob/main/ome-zarr/EXTENSIBILITY_MANIFESTO.md), which is itself the result of a discussion that took place in an OME-Zarr hackathon held in Heidelberg in June 2026; the [“Rationale” section](#rationale-for-ome-zarr-extensions) in the present RFC is essentially a condensed version of that document;
+- the [OME-Zarr Extensibility Manifesto](https://github.com/gouttegd/yamf-playground/blob/main/ome-zarr/EXTENSIBILITY_MANIFESTO.md), which is itself the result of a discussion that took place in an OME-Zarr hackathon held in Heidelberg in June 2026.
 - the [Proposal for a generic extensibility scheme](https://github.com/gouttegd/yamf-playground/blob/main/EXTENSIBILITY.md) – what this RFC calls a “trait” is essentially what that proposal called a “class extension”.
+
+The [`important` flag](#the-important-flag) was partially inspired by the `critical` bit from the Internet profile of X.509 certificates ([RFC 5280 §4.2](https://www.rfc-editor.org/info/rfc5280/#section-4.2)).
 
 ### Zarr Extensions & Zarr Conventions
 
@@ -2642,7 +2804,7 @@ Briefly, the most important characteristics of the Zarr-level mechanisms are:
 
 Because they are strictly reserved for Zarr-defined extension points, Zarr Extensions were not considered as a possible solution for OME-Zarr extensibility. Basically, Zarr Extensions are for Zarr-defined extension points and OME-Zarr extensions (as defined in the present RFC) are for OME-Zarr-defined extension points; OME-Zarr extensions do _not_ supersede or replace Zarr Extensions, which MUST still be used whenever one wants to extend a Zarr extension point (for example, defining a new Zarr codec CANNOT be done using an OME-Zarr extension).
 
-Zarr Conventions _were_ considered as a candidate mechanism for OME-Zarr extensibility. We rejected them for essentially three reasons: (a) there is a considerable misalignment between Zarr Conventions and our [desired characteristics](#desired-characteristics-for-ome-zarrs-extensibility-mechanism), (b) though it is _not_ listed as a “desired characteristic”, it is our intention that “OME-Zarr extensions” could be used in a broader OME context than just OME-Zarr, which precludes relying on a Zarr-specific mechanism; (c) the stability of the Zarr Conventions specification is unclear, notably as, according to the [governance document](https://github.com/zarr-conventions/zarr-conventions-spec/blob/main/GOVERNANCE.md), the specification of Zarr Conventions can be changed at anytime with the approval of two members of the Zarr Conventions’ “Core Developers Group” (CDG) – we believe that this falls short of the rigorous RFC process used for the OME-Zarr specification.
+Zarr Conventions _were_ considered as a candidate mechanism for OME-Zarr extensibility. We rejected them for essentially three reasons: (a) there is a considerable misalignment between Zarr Conventions and the desired characterics for OME-Zarr’s extensibility system (outlined in the aforementioned [OME-Zarr Extensibility Manifesto](https://github.com/gouttegd/yamf-playground/blob/main/ome-zarr/EXTENSIBILITY_MANIFESTO.md#desired-characteristics-for-a-manageable-extensibility-mechanism)), (b) though it is _not_ listed as a “desired characteristic”, it is our intention that “OME-Zarr extensions” could be used in a broader OME context than just OME-Zarr, which precludes relying on a Zarr-specific mechanism; (c) the stability of the Zarr Conventions specification is unclear, notably as, according to the [governance document](https://github.com/zarr-conventions/zarr-conventions-spec/blob/main/GOVERNANCE.md), the specification of Zarr Conventions can be changed at anytime with the approval of two members of the Zarr Conventions’ “Core Developers Group” (CDG) – we believe that this falls short of the rigorous RFC process used for the OME-Zarr specification.
 
 Regarding point (a) above, the main misalignments were:
 
@@ -2663,6 +2825,11 @@ Furthermore, not only the Zarr Conventions specification does not prevent confli
 For example, if the creator of a Zarr fileset wants to use two Zarr Conventions that happen to use the same prefix (or the same subdictionary name), it is unclear whether (a) this is simply not possible or (b) the creator is allowed to unilaterally change the prefix (or subdictionary name) of one of the two Conventions so that it does not conflict with the other. If (b), then this creates a validation problem because the JSON-Schema that the Zarr Convention may provide to allow validating its data will _not_ be aware of the renaming.
 
 (Incidentally the latter point is an illustration of why trying to use prefixes in JSON as a poor man’s namespacing system is generally a bad idea. Prefixes work as a namespacing system in XML because XML has built-in support for prefixed namespaces; JSON has not.)
+
+In short:
+
+- The Zarr Conventions specification guarantees that any extension has a unique ID (by explicitly mandating the use of a UUID or a URL to identify a Zarr Convention), but does not provide any guarantee that independently developed Zarr Conventions will not conflict with each other, even if they have unique IDs.
+- The OME-Zarr extensibility system proposed in this RFC leaves the question of the uniqueness of extension IDs to extension developers (by simply _recommending_, instead of _mandating_, that extension IDs should be identified with URIs), but fully guarantees that any extension can always co-exist with any other extension, as long as they have unique IDs.
 
 Overall, the Zarr Conventions specification seems to have been designed under the optimistic assumption that name conflicts will be infrequent enough that they can safely be left to individual Zarr Conventions’ authors and/or to implementations to deal with. We believe that a proper extensibility system without mandatory central registration should be designed under the pessimistic assumption that name conflicts will happen all the time.
 
@@ -2712,26 +2879,150 @@ Within the collections proposal, there are also opportunities for standardizing 
 
 ### Extensibility
 
-Future work on the extensibility system will be likely to include:
+We welcome the feedback of the community to improve the extensibility system proposed in this RFC, notably (though not only) around the questions raised in the following sub-sections.
 
-**Revising the `important` flag.** In particular,
+#### Revising the `important` flag
+
+In particular:
 
 - is a boolean flag enough, or should we allow for more requirement levels?
 - should that flag, when set to `true`, do more than mandating the emission of a warning (for example, should it mandate an application to flatly refuse to keep reading the file)?
 - if the flag should do more than mandating the emission of a warning, should it do so at a finer level than at the level of an entire extension (should each custom type defined by an extension have its own `important` flag)?
 - is that flag really needed at all?
 
-This will likely happen in future revisions of the present RFC.
+Of note, RFC-13 [mentions](https://ngff.openmicroscopy.org/rfc/13/#implementation-compatibility) that
 
-**Limiting where specific traits can be used.** In the current proposal, any custom trait can be used on any node and on the OME-Zarr envelope. We may consider a system (to be designed) allowing to express constraints about which trait can be used on which node type.
+> OME-Zarr is expected to use a mechanism (like `must_understand` in Zarr) to distinguish functionality that an implementation must understand from functionality that can safely be ignored. When an implementation encounters functionality that it MUST understand but does not support, it MUST fail clearly rather than silently misinterpreting the data.
 
-If such a system is thought to be desirable, it will likely be added in future revisions of the present RFC.
+The `important` flag as proposed does not fully fit the bill of what RFC-13 is expecting, for two reasons:
 
-**Defining an extension management strategy.** The present RFC is deliberately silent on the issue on _how_ extensions will be managed – it merely defines the extensibility system and states that, on a technical level, anyone can create an extension.
+- the flag can only apply to features introduced through extensions, not through normal editing of the specification;
+- the flag has a much “weaker” effect, since it only mandates implementations to _warn_, not _fail_, upon encountering an unsupported extension.
+
+The first point could be moot if it were decided that extensions should in fact be the _only_ way to introduce new features to the specification (as we consider [elsewhere in this RFC](#extensions-as-the-only-evolution-path-for-ome-zarr)).
+
+For the second point, and for what it is worth, the opinion of the authors of this RFC is that mandating implementations to fail upon encountering an unsupported extension marked with `important: true` would give extensions too much power: a single extension that misuses the `important` flag (by marking itself as `important: true` even though the extension is not, in fact, all that important) would be enough to make an OME-Zarr fileset unusable by all implementations that do not specifically support that extension. (Should that happen too often, implementations may ultimately decide that the `important` flag does more harm than good, and stop acting upon it.)
+
+We welcome the feedback of the community on those questions surrounding the `important` flag.
+
+#### Improving traits
+
+In particular:
+
+**(A) Limiting where specific traits can be used?** In the current proposal, any custom trait can be used on any node (and more generally on any object that has a `traits` field). We may consider a system (to be designed) allowing to express formal constraints about which trait can be used on which object.
+
+However, such a system would run into the fundamental problem that both the list of trait types and the list of objects that can accept traits are open-ended. New traits and new trait-accepting objects can be introduced at any time by new extensions. Therefore, any constraint like “this trait can only be used on the following types of nodes” would mean (if expressed in a formal, enforceable manner) that the trait would be unusable on any new node type defined by an extension that was created later than the trait, until the trait itself is updated (maybe through a new version of the extension that defines it) to explicitly amend the constraint. In effect, this would drastically reduce the _composability_ of extensions, which we see as a key aspect of the entire “trait” concept.
+
+So at the time being, we are favouring _informal guidance_ over _formal constraints_. That is, the human-readable description of a trait type (in the documentation of the extension that defines it) should mention whether the trait only makes sense on certain types of objects (at least among the objects that are known at the time the trait is defined), so that OME-Zarr writers supporting that extension can avoid writing a misplaced trait in the first place. For OME-Zarr readers, when a trait is misplaced, then either:
+
+- they don’t explicitly support the extension (and therefore don’t know about the trait), so they will simply ignore-but-preserve the misplaced trait (as for any other unsupported trait);
+- they do explicitly support the extension, in which case they will know on which type of objects to look for it, and may simply ignore-but-preserve it whenever it is found at an unexpected place.
+
+**(B) Mandating that only one trait of any type can be used in any object.** In the current proposal, there is nothing preventing a trait-accepting object from carrying several traits of the same type.
+
+While it may make sense for some traits to be used more than once, for some other traits this can result in undefined behaviours, unless the documentation of a trait explicitly states what an implementation should do upon encountering the trait more than once on any object (e.g. only use the first occuring trait? the last occuring one? somehow “merge” the contents of all instances into one, according to some trait-specific merge algorithm?).
+
+We may close that loophole in a future revision of this RFC by explicitly mandating that the `traits` array of any trait-accepting object MUST NOT contain more than one trait with any given `type`.
+
+With such a constraint, if it makes sense for the data contained in a trait to be present multiple times on the same object, then it would be the responsibility of the trait itself to accomodate multiple values of its own data, so that one instance of the trait can contain all the data items, rather than having several instances each containing one data item. That is, something like this:
+
+```jsonc
+{
+  "traits": [
+    {
+      "type": "https://example.org/my-ngff-extension#my_custom_trait",
+      "my_data_items": [
+        { /* trait-specific data item 1 */ },
+        { /* trait-specific data item 2 */ },
+        { /* ... */ }
+      ]
+    }
+  ]
+}
+```
+
+instead of
+
+```jsonc
+{
+  "traits": [
+    {
+      "type": "https://example.org/my-ngff-extension#my_custom_trait",
+      "my_data_item": { /* trait-specific data item 1 */ }
+    },
+    {
+      "type": "https://example.org/my-ngff-extension#my_custom_trait",
+      "my_data_item": { /* trait-specific data item 2 */ }
+    },
+    {
+      "type": "https://example.org/my-ngff-extension#my_custom_trait",
+      "my_data_item": { /* ... */ }
+    }
+  ]
+}
+```
+
+which would be explicitly forbidden (no more than one `https://example.org/my-ngff-extension#MyCustomTrait` in any `traits` array).
+
+#### Defining an extension management strategy.
+
+The present RFC is deliberately silent on the issue on _how_ extensions will be managed by the community – it merely defines the extensibility system and states that, on a technical level, anyone can create an extension.
 
 Future RFCs may define a strategy for the community to actually manage the extensions – which will be required to avoid, as much as possible, the uncontrolled proliferation of possibly redundant extensions.
 
-Given that we strongly recommend that extensions are identified by a URI-based identifier, we envision a system where URI namespaces could be used to distinguish between extensions depending on their level of community support. For example, while the general rule would remain that anyone can create an extension, there could be a dedicated namespace (e.g. `https://community-extensions.openmicroscopy.org/`) in which an extension ID can only be minted with some level of approval from the community. How this approval should be sought and granted remains to be defined and is out of scope for the present RFC, but the important point here is that such a strategy can easily be added on top of the mechanism defined here, without requiring any changes to said mechanism – because a “community-approved” extension would _not_, technically, be any different from any other extension.
+#### Extension designers will need reusable schemas for common structures
+
+Extensions are required to come with at least one schema (currently either in JSON Schema or in LinkML) formally describing the custom type(s) that they provide.
+
+For that requirement to be practical, the specification will need to provide reusable schemas describing the common types of objects used throughout the specification and that extension designers might want to build upon.
+
+For example, if a custom trait needs to be able to, among other things, reference nodes from anywhere in the OME-Zarr fileset, we would very much want that trait to reuse the [Locator interface](#locator-interface) proposed in this same RFC (which is intended to be the standard way of referencing nodes throughout the OME-Zarr specification), rather than designing its own referencing system. This means that the schema(s) accompanying the extension that defines this trait must be able to formally state that the expected value of one of the fields in the trait should be an object conforming to said Locator interface. And in turn, we would very much prefer if the schema(s) could simply _re-use_ an existing schema describing the Locator interface (through whatever reuse mechanism is available for the schema language considered, e.g. `$ref` for JSON Schema and `imports:` for LinkML), rather than having to provide its own formal definition of it.
+
+### The role of extensions in post-1.0 OME-Zarr
+
+#### Promoting an extension to the specification
+
+One scenario that the extensibility system proposed in this RFC explicitly wants to support is the case of an extension that may have been developed independently of the OME-Zarr specification, but that the community agrees is useful and well-designed enough that it should become part of the next version of the specification.
+
+This is often referred to as “promoting an extension to core” (or “core promotion” or any similar expression). Extensions that have been thusly “promoted” may also be referred to “official extensions”.
+
+Supporting that scenario must obey two constraints:
+
+(A) Promoting an extension to core must not invalidate any OME-Zarr fileset that has been using that extension since before its promotion.
+
+(B) OME-Zarr implementations that were written before the promotion must still recognise the extension as such.
+
+The extensibility system meets those constraints by purposefully not making any distinction between a “normal” extension and a “promoted” or “official” extension. On a technical level, a promoted/official extension is exactly the same thing as any other extension. It is simply an extension that the specification explicitly calls out as one that implementations should support.
+
+Therefore, “promoting an extension to core” is nothing more than adding, in a new version of the specification (and through the normal editorial process, i.e. RFCs), a statement that implementations SHOULD explicitly support that particular extension.
+
+> In theory, the requirement level for a particular extension could be a “MUST”, for an extension that is considered especially important, but we would probably want to avoid that most of the time. Of note, there would be no point for the requirement level to be a “MAY”, since implementations are always free to explicitly support any extension they want – they don’t need the permission of the specification to do that.
+
+Once promoted, the extension must still be treated as an extension for all purposes. Notably, it must still be listed in the [extension manifest](#extension-manifest) – this is for the benefit of readers compliant with a previous version of the specification (before the extension was promoted).
+
+#### Promotion as a new extension
+
+An alternative scenario to the one above is the case where the extension is initially thought to be useful enough and well-designed enough to warrant a promotion to core, but where the community later realises (maybe during the RFC review process) that the extension could benefit from some improvement before it is promoted (e.g., maybe the extension, as proposed, does not handle some corner cases).
+
+If the requested improvements do not require any breaking changes, then promotion can occur as in the normal case: the extension is promoted simply by listing it as an extension that should be supported in a new version of the specification.
+
+If, however, breaking changes are needed to bring the extension to a state where the community would accept it as an official extension, then the extension cannot be promoted under its original ID. In effect, a _new_ extension has to be created (with a distinct ID), that integrates the community-requested improvements from the start. This is in line with the [recommended versioning policy for extensions](#versioning-of-extensions).
+
+This does not violate the constraint that promotion to core must not invalidate pre-existing data, because the original, “un-promoted” extension still exists under its original ID, and implementations that used to support it can still support it alongside the new, promoted version.
+
+#### Extensions as the only evolution path for OME-Zarr?
+
+The availability of the extension system opens an interesting possibility that will have to be discussed along the road towards OME-Zarr 1.0 and beyond.
+
+[RFC-13](https://ngff.openmicroscopy.org/rfc/13/) clearly states that _forward compatibility_ is an aim of OME-Zarr 1.0 (more generally, that OME-Zarr _X.Y_ should be forward-compatible with any version _X.Y+n_). That is, an implementation written to be compliant with OME-Zarr 1.0 should be able to read a OME-Zarr _1.n_ fileset without needing to be explicitly updated to reflect the changes introduced in version _1.n_ – though it will of course ignore any _1.n_-specific data.
+
+Not taking extensions into account, the only way to achieve that is to (1) restrict what minor versions of the specification are allowed to change so that they can only _add_ new things (e.g. new fields, new allowed enum values), never _remove_ anything or _change the meaning_ of anything; and (2) mandate that implementations must not treat the presence of unknown things as an error, but instead silently ignore them.
+
+Extensions now provide another way of adding features while preserving forward-compatibility, raising the question of whether extensions should be the only way of making the specification evolve once version 1.0 is out.
+
+This would mean that new features could _only_ be introduced to the specification as extensions providing new types to 1.0-defined extension points, and that minor versions of the specification would basically be nothing more than the text of version 1.0 plus a list of promoted extensions.
+
+We are not, at this point, advocating for this path. We merely highlight it as a possibility to consider.
 
 <!--
 Think about what the natural extension and evolution of your proposal would be
