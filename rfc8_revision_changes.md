@@ -481,6 +481,7 @@ The RFC lists these under "Future possibilities":
 ## 13. Other additions to the RFC text
 
 - **Extensibility rationale and desired characteristics:** a condensed form of the Extensibility Manifesto.
+- **Glossary:** the Terminology section becomes a non-normative glossary of the RFC's terms (metadata document, envelope, declaration, node definition and reference, locator, trait, extension, type tiers, …), each linking to the section that specifies it. It follows the format of the RFC-7 glossary.
 - **User story 11:** training crops cut from non-OME-Zarr sources.
 - **Abandoned ideas:** custom types identified by prefixed keywords, prefixed attribute keys, and subtyped node types (vs. traits).
 - **Prior art:** Zarr Extensions & Zarr Conventions, Rust traits, extensions, separate declaration and reference keys.
