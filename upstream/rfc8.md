@@ -219,7 +219,7 @@ This RFC uses the following terms:
 
 Interfaces can build on each other.
 For example, nodes and coordinate systems both conform to the [`Declaration` interface](#declaration-interface) (`type` and `id`),
-and the [`Downsampling Transformation` interface](#downsampling-transformation-interface) is a constrained [`Coordinate Transformation` interface](#coordinate-transformation-interface).
+and the [`Downsampling Transformation` interface](#downsampling-transformation-interface) is derived from the [`Coordinate Transformation` interface](#coordinate-transformation-interface).
 
 Each interface section states whether its `type` field is an extension point.
 Sections that define a type are titled by the value of its `type` field followed by the interface it belongs to, e.g. "`multiscale` Node type".
@@ -967,7 +967,7 @@ A collection includes a multiscale defined elsewhere, e.g. in another metadata d
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
 | `"data"` | array | yes | Value MUST be an array of [multiscale array](#multiscale-array-resolution-level) objects. |
 | `"coordinate_systems"` | array | yes | Value MUST be an array of [`coordinate_system`](#coordinate_system-declaration-type) objects. |
-| `"coordinate_transformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects, the output of which MUST be present in the `coordinate_systems` array. |
+| `"coordinate_transformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects that relate the multiscale to its coordinate systems, as described in the requirements for multiscale transformations in the [`Coordinate Transformation` interface](#coordinate-transformation-interface). |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
 
 This table defines a `multiscale` node definition, which MUST NOT have a `ref` field.
@@ -1012,18 +1012,21 @@ Instead, they are stored in the `data` field of a [`multiscale` node](#multiscal
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `{"steps": [{"type": "zarr", "path": "./s0"}]}`. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `{"steps": [{"type": "zarr", "path": "./s0"}]}`. |
 | `"downsampling_transformations"` | array | no | Value MUST be an array of [`Downsampling Transformation`](#downsampling-transformation-interface) objects, from this resolution level to the highest-resolution level. |
 
 (rfcs:rfc8:array-node-field-downsampling_transformations)=
 ###### Field: `downsampling_transformations`
 
-Multiscale array objects other than the highest-resolution object MUST have a `downsampling_transformations` field, which
+The items of the `data` field of a `multiscale` node MUST be ordered from the highest to the lowest resolution, as in previous versions of the specification.
+The first item is the highest resolution level and MUST NOT have a `downsampling_transformations` field.
+
+Every other multiscale array object MUST have a `downsampling_transformations` field, which
 - is an array of objects that conform to the [`Downsampling Transformation` interface](#downsampling-transformation-interface).
 - contains and only contains either a single `scale` transformation, or a `scale` transformation followed by a `translation` transformation.
 
 The `input` and `output` of these transformations are implicit:
-the `input` is the multiscale array object itself, and the `output` is the highest resolution level in the `data` field of the enclosing `multiscale` node.
+the `input` is the array coordinate system of the multiscale array object, and the `output` is the array coordinate system of the highest resolution level in the `data` field of the enclosing `multiscale` node (see [`Downsampling Transformation` interface](#downsampling-transformation-interface)).
 
 ```jsonc
 {
@@ -1087,12 +1090,15 @@ For example, a collection that includes the multiscale stored in the Zarr group 
 (coordinate-transformations)=
 #### Coordinate transformations
 
-Coordinate systems and transformations can be stored in two distinct locations:
+Coordinate systems and transformations can be stored in three locations:
 
 - For multiscale images, they can be stored directly in the `coordinate_systems` and `coordinate_transformations` fields of the multiscale node.
-- For collections of two or more images in a common coordinate system, RFC-5 defines a parent-level metadata format.
+- For collections of two or more images in a common coordinate system, RFC-5 defines a parent-level metadata format, which this RFC stores in the [`scene` trait](#scene-trait-type) of a collection.
   In this layout, `coordinate_transformations` define relationships between different `coordinate_systems`,
-  which may be associated with multiscale images:
+  which may be associated with multiscale images.
+- For coordinate systems and transformations that belong to a metadata document but not to its content node, the `scene` trait can be stored in the [`traits`](#rfcs:rfc8:ome-zarr-envelope-field-traits) of the OME-Zarr envelope.
+
+For example, a transformation in a `scene` trait can relate a coordinate system of another document to one in the same document:
 
 ```jsonc
 {
@@ -1175,7 +1181,7 @@ The `coordinate_system` objects have the following fields:
 | - | - | - | - |
 | `"type"` | string | yes | Value MUST be `"coordinate_system"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
-| `"name"` | string | no | More descriptive name for the coordinate system, if needed. |
+| `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
 | `"axes"` | array of Axis objects | yes | Value MUST be an array of [`Axis`](#axis-interface) objects, as defined in RFC-5. |
 
 The `type` field of a `coordinate_system` MUST be `"coordinate_system"` and is not an extension point.
@@ -1188,26 +1194,29 @@ An `Axis` object describes one dimension of a coordinate system, as defined in R
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"name"` | string | yes | Value MUST be the name of the axis, as defined in RFC-5. |
-| `"type"` | string | as defined in RFC-5 | Value MUST be a valid axis type, as defined in RFC-5. |
+| `"type"` | string | as defined in RFC-5 | Value MUST be one of the axis types listed below or a custom type defined by an [extension](#extensions). |
 
 Further fields, e.g. `unit`, are defined by RFC-5 and depend on the axis type.
-RFC-5 defines the axis types `index`, `space`, `time`, `channel` and `coordinate`.
+RFC-5 defines the axis types `array`, `space`, `time`, `channel`, `coordinate` and `displacement`.
+This RFC renames the `array` axis type to `index`; the other axis types keep their RFC-5 names.
 
 The `type` field of an `Axis` object is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
 
 ##### `Coordinate Transformation` interface
 
-The `type` field of a coordinate transformation defines its mathematical operation. RFC-5 defines several core transformation types including `identity`, `scale`, `translation`, and others.
+The `type` field of a coordinate transformation defines its mathematical operation. RFC-5 defines several transformation types, e.g. `identity`, `scale` and `translation` (see [Type tiers](#type-tiers) for the full list).
 
 The `Coordinate Transformation` objects have the following fields:
 
 | Field | Type | Required? | Notes |
 | - | - | - | - |
-| `"type"` | string | yes | Value MUST be a valid coordinate transform type, as defined in RFC-5. |
-| `"input"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the input of the transformation. |
-| `"output"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the output of the transformation. |
+| `"type"` | string | yes | Value MUST be a transformation type defined in RFC-5 or a custom type defined by an [extension](#extensions). |
+| `"input"` | object | yes, unless nested | Value MUST be a [locator](#locator-interface) that locates the input of the transformation. |
+| `"output"` | object | yes, unless nested | Value MUST be a [locator](#locator-interface) that locates the output of the transformation. |
 
 Additional fields MAY be added as required by the transform type.
+
+A transformation that is nested in another transformation, e.g. in a `sequence`, `by_dimension` or `bijection` transformation, MAY omit `input` and `output`, as defined in RFC-5.
 
 The `type` field of a `Coordinate Transformation` is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
 
@@ -1216,24 +1225,27 @@ Depending on the context, the `input` and `output` locators locate objects of di
 | Context | `input` | `output` |
 | - | - | - |
 | **scene** | `{"steps": [{"type": "id", "id": "000002"}]}` or `{"steps": [{"type": "zarr", "path": "./imageA"}, {"type": "id", "id": "000005"}]}` | `{"steps": [{"type": "id", "id": "000003"}]}` or `{"steps": [{"type": "zarr", "path": "./imageB"}, {"type": "id", "id": "000006"}]}` |
-| **Multiscale > coordinate_transformations** | `{"steps": [{"type": "id", "id": "000001"}]}` (the enclosing multiscale) | `{"steps": [{"type": "id", "id": "000002"}]}` |
+| **Multiscale > coordinate_transformations**, from the multiscale | `{"steps": [{"type": "id", "id": "000001"}]}` (the enclosing multiscale) | `{"steps": [{"type": "id", "id": "000002"}]}` (the intrinsic coordinate system) |
+| **Multiscale > coordinate_transformations**, further transformations | `{"steps": [{"type": "id", "id": "000002"}]}` (the intrinsic coordinate system) | `{"steps": [{"type": "id", "id": "000007"}]}` (another coordinate system of the multiscale) |
 
-**Multiscale > coordinate_transformations**: In the context of multiscales transformations, the following requirements apply:
-- The `input` field MUST be a locator that locates the enclosing [`multiscale` node](#multiscale-node-type).
-  It stands for the highest resolution level in the `data` field of the multiscale.
+**Multiscale > coordinate_transformations**: In the context of multiscale transformations, the following requirements apply, as in the 0.6 specification:
+- Exactly one transformation MUST have an `input` that locates the enclosing [`multiscale` node](#multiscale-node-type).
+  This `input` stands for the highest resolution level, i.e. the first item in the `data` field of the multiscale.
   Lower resolution levels are related to the highest-resolution one by their [downsampling transformations](#downsampling-transformation-interface).
-- The `output` field MUST be a locator that locates a coordinate system in the `coordinate_systems` field of the multiscale.
-- The `output` fields of all transformations MUST locate the same coordinate system.
+- The `output` of that transformation MUST locate a coordinate system in the `coordinate_systems` field of the multiscale.
+  This coordinate system is the _intrinsic_ coordinate system of the multiscale.
+- Further transformations MAY relate the intrinsic coordinate system to other coordinate systems in the `coordinate_systems` field of the multiscale.
+  One of their `input` and `output` MUST locate the intrinsic coordinate system, and the other MUST locate another coordinate system in the `coordinate_systems` field of the multiscale.
 
-**Node/Multiscales > scene > coordinate_transformations**:
-In the context of node-level transformations between different multiscales, the following requirements apply:
+**scene > coordinate_transformations**:
+In the context of transformations in a `scene` trait, e.g. between different multiscales, the following requirements apply:
 - The `input` and `output` fields MUST be locators that locate the corresponding coordinate systems.
 
 ##### `Downsampling Transformation` interface
 
 A downsampling transformation relates a lower resolution level to the highest resolution level of the same multiscale.
-It is a constrained version of the [`Coordinate Transformation` interface](#coordinate-transformation-interface):
-its `input` and `output` are implicit, and only the `scale` and `translation` types are allowed.
+It is derived from the [`Coordinate Transformation` interface](#coordinate-transformation-interface), with two differences:
+its `input` and `output` are implicit and not written down, and only the `scale` and `translation` types are allowed.
 
 The `Downsampling Transformation` objects have the following fields:
 
@@ -1250,14 +1262,15 @@ The `type` field of a `Downsampling Transformation` is not an extension point.
 A `downsampling_transformations` array MUST contain exactly one `"scale"` transformation, which MAY be followed by exactly one `"translation"` transformation.
 The translation accounts for the offset of the origin pixel due to the downsampling grid.
 
-The downsampling transformations of a multiscale array object can be cast into a coordinate transformation by adding the implicit fields:
+The downsampling transformations of a multiscale array object are equivalent to a single coordinate transformation:
 
-- The `input` is the array coordinate system of the multiscale array object that contains the transformations.
-- The `output` is the array coordinate system of the highest resolution level in the `data` field of the enclosing `multiscale` node.
-- A single `scale` is cast into a `scale` transformation.
-  A `scale` followed by a `translation` is cast into a `sequence` transformation that applies them in that order.
+- Its input is the array coordinate system (as defined in RFC-5) of the multiscale array object that contains the transformations.
+- Its output is the array coordinate system of the highest resolution level in the `data` field of the enclosing `multiscale` node.
+- A single `scale` is equivalent to a `scale` transformation.
+  A `scale` followed by a `translation` is equivalent to a `sequence` transformation that applies them in that order.
 
-The result conforms to the [`Coordinate Transformation` interface](#coordinate-transformation-interface).
+Array coordinate systems are implicit and have no ID, so this transformation cannot be written down as a [`Coordinate Transformation`](#coordinate-transformation-interface) with `input` and `output` locators.
+It only defines how the resolution levels of a multiscale relate to each other.
 
 ##### `scene` Trait type
 
@@ -1836,11 +1849,13 @@ The following table recapitulates the currently defined built-in types along wit
 | `json` | Locator Step | Core type | This RFC |
 | `id` | Locator Step | Core type | This RFC |
 | `scene` | Trait | Core type | This RFC |
-| `index` | Axis | Core type | RFC-5 |
+| `coordinate_system` | Declaration | Core type | This RFC |
+| `index` | Axis | Core type | RFC-5 (as `array`, renamed by this RFC) |
 | `space` | Axis | Core type | RFC-5 |
 | `time` | Axis | Core type | RFC-5 |
 | `channel` | Axis | Core type | RFC-5 |
 | `coordinate` | Axis | Core type | RFC-5 |
+| `displacement` | Axis | Core type | RFC-5 |
 | `anatomical` | Axis orientation | Recommended type | RFC-4 |
 | `identity` | Coordinate Transformation | Core type | RFC-5 |
 | `scale` | Coordinate Transformation | Core type | RFC-5 |
@@ -1848,11 +1863,11 @@ The following table recapitulates the currently defined built-in types along wit
 | `map_axis` | Coordinate Transformation | Recommended type | RFC-5 |
 | `affine` | Coordinate Transformation | Recommended type | RFC-5 |
 | `rotation` | Coordinate Transformation | Recommended type | RFC-5 |
-| `sequence` | Coordinate Transformation | Optional | RFC-5 |
-| `displacements` | Coordinate Transformation | Optional | RFC-5 |
-| `coordinates` | Coordinate Transformation | Optional | RFC-5 |
-| `bijection` | Coordinate Transformation | Optional | RFC-5 |
-| `by_dimension` | Coordinate Transformation | Optional | RFC-5 |
+| `sequence` | Coordinate Transformation | Optional type | RFC-5 |
+| `displacements` | Coordinate Transformation | Optional type | RFC-5 |
+| `coordinates` | Coordinate Transformation | Optional type | RFC-5 |
+| `bijection` | Coordinate Transformation | Optional type | RFC-5 |
+| `by_dimension` | Coordinate Transformation | Optional type | RFC-5 |
 
 Any future RFC that defines its own types MUST explicitly state for each type whether it is intended that implementations MUST support it (categorizing it as a core type), SHOULD support it (categorizing it as a recommended type), or MAY support it (categorizing it as an optional type). A type defined without such an explicit statement is inferred to be an optional type.
 
@@ -2026,6 +2041,14 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
           "id": "000002",
           "name": "physical",
           "axes": [...]
+        }
+      ],
+      "coordinate_transformations": [
+        {
+          "type": "scale",
+          "scale": [0.9, 0.45, 0.45],
+          "input": {"steps": [{"type": "id", "id": "000001"}]},
+          "output": {"steps": [{"type": "id", "id": "000002"}]}
         }
       ]
     }
