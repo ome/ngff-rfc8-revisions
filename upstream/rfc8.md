@@ -170,8 +170,8 @@ consistent framework.
 ## Proposal
 
 The following sections describe the proposed metadata framework in detail. They
-define the building blocks, the abstract structure, and the core types in
-order. Each section includes schemas and small illustrative examples intended
+define the building blocks, the abstract structure, and the node types and
+coordinate transformations in order. Each section includes schemas and small illustrative examples intended
 to explain the structure and relationships between the different components.
 
 The examples in these sections are deliberately minimal and focus on
@@ -566,6 +566,7 @@ For example, a multiscale stored in `./nuclei` carries a trait of a viewer exten
 {
   "ome": {
     "version": "0.x",
+    "extension_manifest": [...],  // lists the https://viewer-a.example.com/settings extension
     "content": {
       "type": "multiscale",
       "id": "000001",
@@ -657,7 +658,8 @@ It holds the document-level fields and a single `Node` in its `content` field.
 The `Node` stored in the `content` field is called the content node of the metadata document.
 It MUST be a node definition and has the same schema as any other node definition, e.g. one declared in the `nodes` field of a `collection` node.
 Document-level fields such as `version`, `extension_manifest` and `traits` are not fields of the `Node` interface,
-so a node can be moved between documents (e.g. by replacing a node reference with the node definition it locates, or by splitting a node out into its own document) without adding or removing them.
+so a node can be moved between documents (e.g. by replacing a node reference with the node definition it locates, or by splitting a node out into its own document) without adding fields to or removing fields from the node itself.
+The target document still needs an `extension_manifest` that lists the extensions the node uses, and the locators in the node resolve relative to the document that contains it, so relative paths and IDs may need to be adjusted when a node is moved.
 
 (rfcs:rfc8:ome-zarr-envelope-field-traits)=
 ##### Field: `traits`
@@ -763,7 +765,7 @@ Standalone files are useful for persisting groupings of images that may or may n
 {
   // an arbitrary json
     "ome": {
-		# OME-Zarr envelope keys
+        // OME-Zarr envelope keys
         "version": "0.x",
         "content": {
             // Our `collection`-typed node fields
@@ -782,7 +784,7 @@ Standalone files are useful for persisting groupings of images that may or may n
 
 This section is non-normative.
 
-Resolving a tree of path-referenced nodes requires fetching the `zarr.json` of each referenced Zarr group (see [Performance](#performance)).
+Resolving a tree of node references requires fetching the `zarr.json` of each referenced Zarr group (see [Performance](#performance)).
 To reduce the number of requests, writers MAY use [Zarr consolidated metadata](https://github.com/zarr-developers/zarr-specs/pull/309) to bundle the `zarr.json` documents of referenced nodes into the `zarr.json` of the root group.
 Consolidated metadata stores a copy of the `zarr.json` of every group and array below the root group as a flat mapping, keyed by the path relative to the root group.
 A reader that supports consolidated metadata can then load the whole tree in a single request.
@@ -844,7 +846,7 @@ Consolidated metadata can only cover Zarr nodes within the hierarchy of the root
 At the time of writing, the Zarr-level specification of consolidated metadata is incomplete, which limits what this RFC can say about it.
 A future revision may give more guidance once the Zarr specification is finalized.
 
-### Core types
+### Node types and coordinate transformations
 
 Building on the core building blocks and the abstract structure, the following
 sections define concrete node types for collections and
@@ -859,8 +861,8 @@ specialised for different use cases. Collections can be used to group together
 images, including segmentations, prediction maps and other derived images as
 well as other data types ("nodes"). Collections can be nested. Collections can
 have metadata attached, and nodes within a collection can also have node-level
-metadata. Nodes within collections are included with [node references](#node-definitions-and-node-references) instead of relying
-on a specific file system hierarchy.
+metadata. Nodes within collections are either defined in the collection itself or included with
+[node references](#node-definitions-and-node-references), so collections do not rely on a specific file system hierarchy.
 
 (rfcs:rfc8:collection-node-schema)=
 ##### Schema
@@ -1548,12 +1550,12 @@ The JSON-Schema for that extension could be:
                 },
                 "port": {
                     "description": "The TCP port to use when connecting to the server.",
-                    "type": "number",
+                    "type": "integer",
                     "default": 4064
                 },
                 "image_id": {
                     "description": "The ID of the image on the OMERO server.",
-                    "type": "number"
+                    "type": "integer"
                 }
             },
             "required": [
@@ -1638,8 +1640,8 @@ In this example, a `https://ngff.example.com/transforms` extension defines a cus
                             "id": "000002",
                             "name": "physical",
                             "axes": [
-                                {"name": "y", "type": "space", "units": "micrometer"},
-                                {"name": "x", "type": "space", "units": "micrometer"}
+                                {"name": "y", "type": "space", "unit": "micrometer"},
+                                {"name": "x", "type": "space", "unit": "micrometer"}
                             ]
                         },
                         {
@@ -1647,8 +1649,8 @@ In this example, a `https://ngff.example.com/transforms` extension defines a cus
                             "id": "000003",
                             "name": "registered",
                             "axes": [
-                                {"name": "y", "type": "space", "units": "micrometer"},
-                                {"name": "x", "type": "space", "units": "micrometer"}
+                                {"name": "y", "type": "space", "unit": "micrometer"},
+                                {"name": "x", "type": "space", "unit": "micrometer"}
                             ]
                         }
                     ],
@@ -2031,7 +2033,7 @@ For reproducibility, four questions should be answerable from the metadata: how 
 
 The first question is answered by a provenance record on the node, such as the [`provenance:` Zarr convention](https://github.com/BioImageTools/zarr-convention-provenance), which lists the steps that made it with their inputs and outputs as paths, URIs or identifiers. The other three are relationships, and a provenance record cannot express them: its references are strings, not references to declared objects with coordinate systems, so nothing ties "the file this image was cut from" to a frame or an extent, and nothing says that the raw image and its label share a frame other than a repeated coordinate-system name.
 
-With this proposal the volume is written as a collection rather than as one image with nested labels. The raw image and its label are sibling multiscales placed in a shared coordinate system by the `scene` trait. Each image names the file it was cut from with a reference to a node that stands for that file; the file's own array index space is a coordinate system of that node, so the crop offset is a transform between two declared frames rather than a convention. The planned crops are nodes with an extent and a reference to the image, not copies of its bytes. The provenance record stays beside `ome` in the node's attributes and names the same nodes by their `id`, so a reader can join how a node was made with what it is to the other nodes.
+With this proposal the volume is written as a collection rather than as one image with nested labels. The raw image and its label are sibling multiscales placed in a shared coordinate system by the `scene` trait. The remaining relationships need additions that this RFC leaves to [future work](#future-possibilities): each image would name the file it was cut from with a reference to a node that stands for that file, whose own array index space is a coordinate system of that node, so the crop offset becomes a transform between two declared frames rather than a convention; the planned crops would be nodes with an extent and a reference to the image, not copies of its bytes; and the provenance record, which stays beside `ome` in the node's attributes, would name the same nodes by their `id`, so a reader can join how a node was made with what it is to the other nodes.
 
 ## Other Examples
 
@@ -2124,6 +2126,13 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
 {
     "ome": {
         "version": "0.x",
+        "extension_manifest": [
+            {
+                "id": "https://example-viewer.org/ngff",
+                "version": "1.0",
+                "schemas": [{"type": "jsonschema", "url": "https://example-viewer.org/ngff/schema.json"}]
+            }
+        ],
         "content": {
             "type": "collection",
             "id": "000001",
@@ -2136,12 +2145,10 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
                 "ref": {"steps": [{"type": "zarr", "path": "./raw"}]},
                 "traits": [
                     {
-                        "type": "example-viewer.org/ngff/settings",
+                        "type": "https://example-viewer.org/ngff#settings",
                         "is_disabled": true
-                    },
-                    {
-                    ... // arbitrary user-defined metadata
                     }
+                    // ... further traits, e.g. from other extensions
                 ]
               },
               {
@@ -3101,7 +3108,7 @@ merely provides additional information.
 
 ## Performance
 
-**Multiple requests to collect metadata.** Assembling a collection from path-referenced nodes requires one metadata request per node (fetching the `zarr.json` of each referenced Zarr group or the standalone JSON file). For large collections or high-latency storage backends (e.g. S3, HTTP), this can result in significant startup latency. Implementations MAY mitigate this by fetching node metadata in parallel and SHOULD consider caching resolved node metadata.
+**Multiple requests to collect metadata.** Assembling a collection from node references requires one metadata request per referenced node (fetching the `zarr.json` of each referenced Zarr group or the standalone JSON file). For large collections or high-latency storage backends (e.g. S3, HTTP), this can result in significant startup latency. Implementations MAY mitigate this by fetching node metadata in parallel and SHOULD consider caching resolved node metadata.
 Writers MAY additionally use Zarr consolidated metadata to bundle the `zarr.json` documents of referenced nodes into the root group, so that readers can load the whole tree in one request (see [Consolidated metadata](#rfcs:rfc8:metadata-storage-consolidated)).
 The individual `zarr.json` files remain the source of truth.
 
@@ -3175,7 +3182,8 @@ This proposal allows collection metadata to reference other metadata documents t
 The core of this RFC only defines locator steps that resolve relative paths, which introduces the security considerations below that implementations MUST address.
 
 **Path traversal.** Relative paths (e.g. `../../sensitive/data`) may be used to reference files outside the intended storage scope.
-Implementations SHOULD validate that resolved paths remain within an expected root directory or storage namespace, and MUST NOT follow paths that escape a defined sandbox without explicit user consent.
+Implementations SHOULD restrict resolution to an expected root directory or storage namespace.
+Implementations that do so MUST NOT follow paths that escape it without explicit user consent.
 
 **Resource exhaustion.** Cyclic or very deeply nested paths may cause implementations to issue an unbounded number of requests.
 Implementations MUST detect cycles as described in [Locator resolution](#rfcs:rfc8:locator-interface-resolution) and MAY limit the depth to which they resolve nested locators.
