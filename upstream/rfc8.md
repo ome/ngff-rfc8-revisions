@@ -224,7 +224,9 @@ and the [`Downsampling Transformation` interface](#downsampling-transformation-i
 Each interface section states whether its `type` field is an extension point.
 Sections that define a type are titled by the value of its `type` field followed by the interface it belongs to, e.g. "`multiscale` Node type".
 
-All keys and identifiers in this RFC follow the snake_case naming rules of [RFC-15](../15/index.md).
+All keys and `type` values defined by this RFC follow the snake_case naming rules of [RFC-15](../15/index.md).
+IDs of declarations follow the [ID rules](#ids) instead.
+Keys and types defined by extensions are not covered by these rules, but RFC-15 recommends that extensions follow the same style (see [Naming](#naming)).
 
 ### Features deferred to subsequent sub-RFC
 
@@ -1371,7 +1373,7 @@ For example, if an extension with the ID `https://example.org/my-ngff-extension`
 
 This naming scheme serves two purposes.
 
-(A) It strictly isolates the type(s) defined by one extension from all other types (either spec-defined or defined by another extension), thereby preventing conflicts across extensions (assuming the extension’s ID is unique, which it MUST be).
+(A) It strictly isolates the type(s) defined by one extension from all other types (either spec-defined or defined by another extension), thereby preventing conflicts across extensions (assuming the extension’s ID is globally unique, see [Extension IDs](#extension-ids)).
 
 Two extensions with IDs `https://example.org/my-ngff-extension` and `urn:oid:2.999.123` can both define a `foo` node type, both types can be used simultaneously in the same OME-Zarr fileset. They are identified by `https://example.org/my-ngff-extension#foo` and `urn:oid:2.999.123#foo`, respectively, which leaves no room for ambiguity.
 
@@ -1393,15 +1395,26 @@ An extension point is a `type` field within an object where (1) the value of the
 
 At such an extension point, a custom type may be used by specifying its name (constructed [as explained above](#custom-type-names)) in the `type` field, in lieu of one of the values allowed by the specification. The custom type, as defined by the extension it belongs to, will then dictate how the object is to be interpreted.
 
-For example, the [locator steps](#locator-step-interface) proposed by this very RFC has an extension point: a step has a `type` field defined as accepting four values (`relative`, `zarr`, `json` and `id`); the value dictates how the entire step object is to be interpreted; and the specification explicitly states it is an extension point. An extension could then define a new, custom type of locator step.
+For example, the [locator steps](#locator-step-interface) proposed by this very RFC have an extension point: a step has a `type` field defined as accepting four values (`relative`, `zarr`, `json` and `id`); the value dictates how the entire step object is to be interpreted; and the specification explicitly states it is an extension point. An extension could then define a new, custom type of locator step.
 
 In the current state of the specification, the available extension points are:
 
 * the type of a [node](#node-interface), e.g. in the `content` field of the [OME-Zarr envelope](#ome-zarr-envelope) or in the `nodes` field of a [`collection` node](#collection-node-type);
 * the type of a [trait](#trait-interface), e.g. in the `traits` field of a [node](#node-interface) or of the [OME-Zarr envelope](#ome-zarr-envelope);
-* the type of a [coordinate transformation](#coordinate-transformation-interface), e.g. in the `coordinate_transformations` field of an [`scene` trait](#scene-trait-type);
+* the type of a [coordinate transformation](#coordinate-transformation-interface), e.g. in the `coordinate_transformations` field of a [`scene` trait](#scene-trait-type);
 * the type of an [axis](#axis-interface), e.g. in the `axes` field of a [coordinate system object](#coordinate_system-declaration-type);
 * the type of a [locator step](#locator-step-interface), e.g. in the `steps` field of a [locator](#locator-interface).
+
+#### Unsupported custom types
+
+Implementations are not expected to support every custom type they encounter.
+When an implementation encounters an object whose `type` is a custom type it does not support, the following rules apply, unless the extension point states more specific rules (as the [`Trait`](#trait-interface) and [`Locator Step`](#locator-step-interface) interfaces do):
+
+- The unknown type MUST NOT be treated as an error by itself.
+- The implementation MUST NOT interpret the object beyond the fields that the interface of the extension point defines.
+- Readers SHOULD make the object, including the fields they do not understand, available to client code, and implementations that rewrite a metadata document SHOULD preserve the object unchanged.
+
+The [`important` flag](#the-important-flag) can additionally require a warning.
 
 #### Extension manifest
 
@@ -1453,7 +1466,7 @@ Some extensions are intended to only add non-essential information, such as a vi
 
 When a reader encounters an extension that (1) it does not explicitly support and (2) is marked with `important: true`, the reader MUST emit a clear warning that the fileset being read contains an extension that is both deemed important and not understood by this reader. The warning SHOULD include at least the ID, name, and description of the extension, as taken from the extension manifest. In the case of an interactive application, the application MAY ask the user whether they want to proceed anyway.
 
-The `important` flag does not nominally affect the behaviour an implementation should adopt upon encountering an unknown type, which is determined by the extension point the unknown type is attached to.
+Apart from this warning, the `important` flag does not affect the behaviour an implementation should adopt upon encountering an unknown type, which is described in [Unsupported custom types](#unsupported-custom-types).
 
 ### Examples
 
@@ -1737,7 +1750,7 @@ In effect, they need to be _globally unique_: two extensions must not have the s
 - the two extensions could never be used in the same OME-Zarr document;
 - even when only one extension is used in a given OME-Zarr document, implementations would have no way of knowing _which_ of the two identically identified extensions is the one being used.
 
-> Formally, this RFC only requires that extension IDs be unique _within a given OME-Zarr fileset_ (more precisely, within an [extension manifest](#extension-manifest)), because that is the only thing an OME-Zarr implementation can actually enforce. How to ensure that extension IDs are _globally_ unique is out of reach for OME-Zarr implementations. Global uniqueness of extension IDs is a concern for the OME-Zarr community as a whole (and extension developers in particular), not a concern for OME-Zarr implementations.
+> Formally, this RFC only requires that extension IDs be unique _within an [extension manifest](#extension-manifest)_, because that is the only thing an OME-Zarr implementation can actually enforce. How to ensure that extension IDs are _globally_ unique is out of reach for OME-Zarr implementations. Global uniqueness of extension IDs is a concern for the OME-Zarr community as a whole (and extension developers in particular), not a concern for OME-Zarr implementations.
 
 How, then, can we ensure that extension IDs are in effect globally unique?
 
@@ -1820,6 +1833,11 @@ Technically, there are no differences between a “narrow-focused” extension t
 
 However, we tentatively suggest that several narrow-focused extensions are, in general, preferable over a single, large-scoped one.
 
+#### Naming
+
+[RFC-15](../15/index.md) recommends that extensions follow the same `snake_case` style as the specification for their keys and for the local names of their custom types, e.g. `non_linear_transform` rather than `NonLinearTransform`.
+The examples in this RFC follow that recommendation.
+
 #### Reasonable usage of the `important` flag
 
 The [`important` flag](#the-important-flag) is intended to allow the designer of an extension to mark it as being “important” for correctly understanding the data containing in an OME-Zarr fileset.
@@ -1836,7 +1854,8 @@ Built-in types are identified by a specification-defined keyword, while custom t
 
 Built-in types can further be subdivided into **core types**, **recommended types**, and **optional types**. As the name suggests, the difference between the three categories lies in what is required from OME-Zarr implementations: a compliant OME-Zarr implementation MUST support all core types, SHOULD support recommended types, and MAY support optional types.
 
-Custom types are initially all OPTIONAL. However, future revisions of the specification may promote a particular custom type to the level of a recommended type, if there is agreement within the community (through the specification revision process, that is RFCs) that the custom type is well designed, useful, and widespread enough to warrant such a promotion.
+Custom types are initially all OPTIONAL. However, future revisions of the specification may promote an extension, if there is agreement within the community (through the specification revision process, that is RFCs) that the extension is well designed, useful, and widespread enough to warrant such a promotion.
+The custom types of a promoted extension then become recommended types or, exceptionally, core types (see [Promoting an extension to the specification](#promoting-an-extension-to-the-specification)).
 
 The following table recapitulates the currently defined built-in types along with their assigned tier.
 
@@ -2999,7 +3018,7 @@ instead of
 }
 ```
 
-which would be explicitly forbidden (no more than one `https://example.org/my-ngff-extension#MyCustomTrait` in any `traits` array).
+which would be explicitly forbidden (no more than one `https://example.org/my-ngff-extension#my_custom_trait` in any `traits` array).
 
 #### Defining an extension management strategy.
 
