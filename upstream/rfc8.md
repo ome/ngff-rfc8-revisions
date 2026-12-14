@@ -260,6 +260,7 @@ A locator is stored in the `ref` field of a node reference or a multiscale array
 Locators may also be present in extension-defined traits and types.
 A field whose value is a locator is called a locator field.
 Extensions that define locator fields SHOULD name them `ref`; context-specific names, such as the `input` and `output` of a coordinate transformation, MAY be used where they make the field's role clearer.
+A body field of a node type MUST NOT be named `ref` (see [Node definitions and node references](#node-definitions-and-node-references)), so a locator field there needs another name.
 See [Locators and URL pipelines](#locators-and-url-pipelines) for prior art.
 
 The value of a locator field is a locator: an object whose `steps` field holds an ordered, non-empty array of locator steps.
@@ -304,6 +305,7 @@ The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:loca
 Each step is applied to the result of the previous step, or, for the first step, to the location and metadata document that contain the locator, and produces a result of its own.
 A locator locates the result of its last step; if that result is a metadata document, the locator locates its [content node](#ome-zarr-envelope).
 With the step types defined by this RFC, the result can also be a Zarr array or a declaration selected by an `id` step.
+A `relative` step only produces a location. None of the locator fields defined by this RFC accept a locator whose last step is a `relative` step, but extensions MAY define locator fields that do.
 Custom step types MAY produce other results, e.g. a Parquet table or an object selected by a JSONPath expression (see [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type)).
 A locator that references a declaration in the same metadata document SHOULD consist of a single `id` step.
 For example, `{"steps": [{"type": "zarr", "path": "./raw"}]}` locates the content node of the Zarr group `./raw`.
@@ -316,11 +318,12 @@ Implementations MUST report an error if the `type` of the located declaration is
 ##### Locator resolution
 
 Resolving a [node reference](#node-definitions-and-node-references) means loading the document its `ref` locates and selecting the located node, i.e. the content node of that document or the node selected by its final step, e.g. an `id` step, and, if that node contains node references, resolving those in turn.
+If the located node is itself a node reference, it is resolved in the same way (see [Resolution](#rfcs:rfc8:node-references-resolution) of node references).
 Resolving node references MUST NOT form a cycle: the `ref` of a node reference MUST NOT locate a node that contains that node reference, e.g. its enclosing collection, either directly or through a chain of other node references.
 Implementations MUST detect cycles and MUST stop resolving and report an error when they encounter one.
 
 This rule applies to the `ref` fields of node references.
-Locators in other fields, e.g. the `input` and `output` of coordinate transformations, only locate the referenced object and MAY point back to an enclosing document, e.g. from a resolution level to the coordinate systems of its multiscale.
+Locators in other fields, e.g. the `input` and `output` of coordinate transformations, only locate the referenced object and MAY point back to an enclosing node, e.g. the `input` of a coordinate transformation of a multiscale, which locates that multiscale.
 
 (rfcs:rfc8:locator-step-interface)=
 #### `Locator Step` interface
@@ -369,9 +372,10 @@ Steps are resolved as follows:
 - An `id` step selects the declaration with the given ID in the current metadata document.
   The value of its `id` field MUST follow the [ID rules](#ids).
   Implementations MUST report an error if no declaration with the given ID exists in the current metadata document.
-  The declaration is the result of the step. None of the step types defined by this RFC can be applied to a declaration, so an `id` step is always the last step of a locator.
+  The declaration is the result of the step. None of the step types defined by this RFC can be applied to a declaration, so with these step types an `id` step is always the last step of a locator.
+  A custom step type MAY accept a declaration as the result of the previous step.
 
-Implementations MUST report an error if a step cannot be applied to the result of the previous step, e.g. if a `json` step follows a `zarr` step or any step follows an `id` step.
+Implementations MUST report an error if a step cannot be applied to the result of the previous step, e.g. if a `json` step follows a `zarr` step or a step type defined by this RFC follows an `id` step.
 Implementations MUST use the step types to determine how to access a location and MUST NOT infer it from a path string (e.g. from a `.json` suffix or a `file://` or `https://` prefix).
 
 An extension that defines a custom step type defines its fields and which results of a previous step it accepts and produces.
@@ -394,7 +398,9 @@ Examples:
 - `./registered/em.ome.zarr`
 - `s0`
 
-The `path` of a `zarr` step names child nodes within a Zarr hierarchy and MUST NOT contain `..`.
+The `path` of a `zarr` step is a `/`-separated sequence of names of Zarr nodes below the current Zarr group, e.g. `s0` or `raw/s0`.
+It MAY start with `./`, which stands for the current Zarr group and has no other effect, e.g. `./s0` is the same as `s0`.
+It MUST NOT contain `..`.
 To locate a Zarr node outside the current group, use a `relative` step followed by a `zarr` step without `path`.
 
 See the [Security](#security) section for guidance on access restrictions.
@@ -403,7 +409,7 @@ See the [Security](#security) section for guidance on access restrictions.
 #### IDs
 
 IDs identify the objects that are declared with the [`Declaration` interface](#declaration-interface).
-All IDs MUST follow these rules:
+All IDs of declarations MUST follow these rules:
 
 - IDs MUST be non-empty strings.
 - IDs MUST only use characters in the sets `a-z`, `A-Z`, `0-9`, `-`, `_` and `.`.
@@ -413,10 +419,14 @@ All IDs MUST follow these rules:
 
 For readability, the examples in this document use short IDs such as `"000001"`.
 
+The `id` field of an extension in the [extension manifest](#extension-manifest) holds an extension ID, not the ID of a declaration.
+Extension IDs are not subject to these rules (see [Custom type names](#custom-type-names) and [Extension IDs](#extension-ids)).
+
 (rfcs:rfc8:declaration-interface)=
 #### `Declaration` interface
 
-Every object that can be referenced is declared exactly once.
+Every object that can be referenced by its ID is declared exactly once.
+Other objects that locators can locate, such as Zarr arrays, are located by path and are not declarations.
 A declaration is the place where an object's `id` and its other fields are defined, e.g. an entry in a `nodes` or `coordinate_systems` array.
 
 (rfcs:rfc8:declaration-interface-schema)=
@@ -433,7 +443,8 @@ Additional fields, traits and child nodes of an object are defined on its declar
 Everywhere else, the object is referenced with a [locator](#locator-interface).
 A node that is defined elsewhere, e.g. in another metadata document, is included in a collection with a [node reference](#node-definitions-and-node-references) instead.
 A node reference is itself a declaration of an entry in the collection, whose `ref` field holds a locator pointing to the referenced node.
-Declarations are objects with an `id` field and locators are objects with a `steps` field and no `id` field, so that a declaration can always be distinguished from a reference.
+Declarations are objects with both a `type` and an `id` field, and locators are objects with a `steps` field and no `id` field, so that a declaration can always be distinguished from a reference.
+Locator steps and the entries of an [extension manifest](#extension-manifest) are not declarations, even though `id` steps and manifest entries have an `id` field.
 
 The `type` field of the `Declaration` interface is not itself an extension point.
 Whether it is open depends on the interface that builds on `Declaration`: the `type` field of a [`Node`](#node-interface) is an extension point, while the `type` field of a [`coordinate_system`](#coordinate_system-declaration-type) is not.
@@ -525,8 +536,9 @@ In particular, it MUST NOT contain the body fields of its node type.
 ##### Resolution
 
 Resolving a node reference means resolving its `ref` locator (see [Locator resolution](#rfcs:rfc8:locator-interface-resolution)).
-The located node is the referenced node.
-It MUST have the same `type` as the node reference, and implementations MUST report an error if it does not.
+If the located node is a node definition, it is the referenced node.
+If the located node is itself a node reference, e.g. an entry in the `nodes` field of another collection selected by an `id` step, it is resolved in turn, and the node definition at the end of this chain is the referenced node.
+Every node in the chain MUST have the same `type` as the node reference, and implementations MUST report an error if it does not.
 
 (rfcs:rfc8:node-references-context)=
 ##### Context of a node reference
@@ -539,6 +551,8 @@ This allows a collection to add information to a node that is only valid within 
   Traits are replaced as a whole; their fields are not merged.
 - The same rule applies to `name`: if the node reference has a `name`, it replaces the `name` of the referenced node in the context of the collection.
   Otherwise, the `name` of the referenced node applies.
+- If the referenced node is reached through a chain of node references, these rules apply at each link of the chain, starting from the node definition.
+  The `name` and `traits` of each node reference replace those of the node it references, so those of the node reference in the referencing collection take precedence.
 - When the referenced node is read on its own, i.e. with its own metadata document as the entry point, only its own `name` and `traits` apply.
 - Within the referencing document, the node is identified by the `id` of the node reference.
   Within its own document, it is identified by its own `id`.
