@@ -356,15 +356,15 @@ See <a href="#rfcs-rfc8-scene-trait"><code>scene</code> Trait type</a>.
 <dt>Extension</dt>
 <dd>
 
-A set of custom types, identified by a URI and defined outside this specification.
+A set of custom types defined outside this specification and identified by a unique ID, preferably a URI.
 See <a href="#rfcs-rfc8-extensions">Extensions</a>.
 
 </dd>
 <dt>Extension point</dt>
 <dd>
 
-An interface whose <code>type</code> field is open, so that extensions can add custom types.
-Readers that do not know a custom type still know the fields that the interface defines.
+A <code>type</code> field whose allowed values extensions can extend with custom types, e.g. the <code>type</code> of a node or a trait.
+Readers that do not know a custom type still know the fields that the interface of the object defines.
 See <a href="#rfcs-rfc8-extension-points">Extension points</a>.
 
 </dd>
@@ -385,8 +385,8 @@ See <a href="#rfcs-rfc8-type-tiers">Type tiers</a>.
 <dt>Custom type</dt>
 <dd>
 
-A type defined by an extension and identified by the extension's identifier plus a local name, e.g. <code>https://example.org/my-ngff-extension/NonLinearTransform</code>.
-See <a href="#rfcs-rfc8-extension-identifiers">Extension and custom type identifiers</a>.
+A type defined by an extension and identified by a name built from the extension's ID and a local name, e.g. <code>https://example.org/my-ngff-extension#non_linear_transform</code>.
+See <a href="#rfcs-rfc8-extension-identifiers">how custom types are named</a>.
 
 </dd>
 <dt>Type tier</dt>
