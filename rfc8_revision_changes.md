@@ -15,16 +15,17 @@ This document summarizes every change between the round-1 RFC-8 text and the rev
 | Node types | collection, multiscale, singlescale | collection, multiscale. **Singlescale is removed** and deferred to a sub-RFC. |
 | Type-specific metadata | `attributes` dictionary | **`traits`** list of typed objects |
 | Free-form metadata | `attributes` | **Removed.** Everything beyond the node fields is a trait. |
-| Extensions | Prefixed names (`myorg:foo`) | **URI-based types** declared in an **`extensionManifest`** |
+| Extensions | Prefixed names (`myorg:foo`) | **URI-based types** declared in an **`extension_manifest`** |
 | Type tiers | — | Built-in types are **core** (MUST), **recommended** (SHOULD) or **optional** (MAY); custom types start as optional |
 | IDs | Optional on nodes, unique per document | **Required on every declaration**, unique per document, restricted character set, UUIDv7 recommended if UUIDs are used |
 | Names | Required, unique within the collection | **Optional**, not required to be unique |
 | References | `{"id": …}` | **`{"type": …, "ref": …}`**, plus an optional `path`, or a **plain ID string** where the field fixes the target type |
 | Paths | `{"type": "zarr", "path": …}` | **`{"type": "zarr", "format": "relative", "href": …}`** |
-| Multiscale layout | Singlescale child nodes | **`data`** list of **`array`** objects with **`downsamplingTransformations`** |
+| Multiscale layout | Singlescale child nodes | **`data`** list of **`array`** objects with **`downsampling_transformations`** |
 | Multiscales in a collection | Metadata may be inlined | Unchanged: a multiscale node has **either `data` or `path`** (see §8.1) |
 | Consolidated metadata | — | Non-normative section: an optional cache for IO performance |
-| HCS, labels, bioformats2raw, remote references, snake_case, singlescale, legacy multiscales | In RFC-8 or not covered | **Deferred to sub-RFCs** |
+| Naming | camelCase keys | **snake_case** keys and identifiers, following RFC-15 (see §10) |
+| HCS, labels, bioformats2raw, remote references, singlescale, legacy multiscales | In RFC-8 or not covered | **Deferred to sub-RFCs** |
 
 ---
 
@@ -43,13 +44,13 @@ Every node is a [declaration](#71-declarations) and has:
 | `name` | no | Non-empty, human-readable label, not required to be unique |
 | `traits` | no | List of trait objects (see §3) |
 
-Fields that a node type requires sit directly on the node, for example `coordinateSystems` and `data` on a multiscale, or `nodes` on a collection.
+Fields that a node type requires sit directly on the node, for example `coordinate_systems` and `data` on a multiscale, or `nodes` on a collection.
 
 The `attributes` dictionary is removed. There is no free-form metadata field. Any additional information must be expressed as a trait.
 
 The root node of a document (the node directly under the `ome` key) MUST have a `version` field. Non-root nodes SHOULD NOT have a `version` field and MUST NOT have a different `version` than the root node.
 
-The root node also carries the `extensionManifest` when the document uses custom types (see §4.2). Non-root nodes MUST NOT have an `extensionManifest`.
+The root node also carries the `extension_manifest` when the document uses custom types (see §4.2). Non-root nodes MUST NOT have an `extension_manifest`.
 
 ### 2.2 Node types
 
@@ -85,10 +86,10 @@ RFC-8 defines one built-in trait, `scene`. It is used on a collection to hold th
 
 | Field | Required | Description |
 |---|---|---|
-| `coordinateSystems` | no | Coordinate systems declared by the scene |
-| `coordinateTransformations` | yes | Transformations between coordinate systems of the scene and of its nodes |
+| `coordinate_systems` | no | Coordinate systems declared by the scene |
+| `coordinate_transformations` | yes | Transformations between coordinate systems of the scene and of its nodes |
 
-Spatial information of an individual multiscale stays in the multiscale's own `coordinateSystems` and `coordinateTransformations` fields.
+Spatial information of an individual multiscale stays in the multiscale's own `coordinate_systems` and `coordinate_transformations` fields.
 
 Other traits such as `plate`, `well` and `labels` are specified in sub-RFCs (see §11).
 
@@ -102,10 +103,10 @@ Other traits such as `plate`, `well` and `labels` are specified in sub-RFCs (see
   "traits": [
     {
       "type": "scene",
-      "coordinateSystems": [
+      "coordinate_systems": [
         { "type": "coordinate_system", "id": "000002", "name": "world", "axes": [ ... ] }
       ],
-      "coordinateTransformations": [
+      "coordinate_transformations": [
         {
           "type": "translation",
           "translation": [0, 0, 100],
@@ -145,7 +146,7 @@ RFC section: [Extensions](upstream/rfc8.md#extensions). Based on Damien Goutte-G
 
 ### 4.2 Extension manifest
 
-Every JSON document that uses custom types MUST declare an **`extensionManifest`** on its root node (directly under the `ome` key), listing every extension used in that document. When the metadata is spread over several documents, each document carries its own manifest, and the root document SHOULD list every extension used anywhere below it.
+Every JSON document that uses custom types MUST declare an **`extension_manifest`** on its root node (directly under the `ome` key), listing every extension used in that document. When the metadata is spread over several documents, each document carries its own manifest, and the root document SHOULD list every extension used anywhere below it.
 
 Each manifest entry has:
 
@@ -176,7 +177,7 @@ The design of the flag (boolean vs. levels, per-extension vs. per-type, whether 
 {
   "ome": {
     "version": "0.x",
-    "extensionManifest": [
+    "extension_manifest": [
       {
         "id": "https://viewer-b.example.org/rendering/",
         "version": "0.2",
@@ -196,7 +197,7 @@ The design of the flag (boolean vs. levels, per-extension vs. per-type, whether 
         "name": "nuclei",
         "path": { "type": "zarr", "format": "relative", "href": "./nuclei" },
         "traits": [
-          { "type": "https://viewer-b.example.org/rendering/Display", "colormap": "blue", "contrastLimits": [110, 3800] }
+          { "type": "https://viewer-b.example.org/rendering/Display", "colormap": "blue", "contrast_limits": [110, 3800] }
         ]
       }
     ]
@@ -215,8 +216,8 @@ Every type is either **built-in** (defined by the specification, identified by a
 | Tier | Requirement | Examples |
 |---|---|---|
 | **Core** built-in types | MUST be supported | node types `collection`, `multiscale`; path types `zarr`, `json`; trait `scene`; `array`; axis types; transformations `identity`, `scale`, `translation` |
-| **Recommended** built-in types | SHOULD be supported | transformations `mapAxis`, `affine`, `rotation` |
-| **Optional** types | MAY be supported | transformations `sequence`, `displacements`, `coordinates`, `bijection`, `byDimension`; all custom types |
+| **Recommended** built-in types | SHOULD be supported | transformations `map_axis`, `affine`, `rotation` |
+| **Optional** types | MAY be supported | transformations `sequence`, `displacements`, `coordinates`, `bijection`, `by_dimension`; all custom types |
 
 - Custom types start as optional. A future RFC may promote a custom type to a recommended type.
 - Every future RFC that defines types MUST state the tier of each type. Types without such a statement are optional.
@@ -244,7 +245,7 @@ RFC sections: [Building blocks](upstream/rfc8.md#building-blocks).
 
 ### 7.1 Declarations
 
-A declaration is the one place where an object's `id` and its other fields are defined. Declarations appear in arrays such as `nodes` and `coordinateSystems`.
+A declaration is the one place where an object's `id` and its other fields are defined. Declarations appear in arrays such as `nodes` and `coordinate_systems`.
 
 - **Every declaration carries `type`**, which is the object's own kind: for example `"collection"` or `"multiscale"` for nodes and `"coordinate_system"` for coordinate systems.
 - Every declaration carries an `id` (see §6).
@@ -318,13 +319,13 @@ The revision discussions favoured always referencing multiscales by path (one so
 ### 8.2 Multiscale layout
 
 - The 0.6 `multiscales` array is replaced by a single multiscale per node.
-- **`coordinateSystems`** sit directly on the multiscale node, each with `"type": "coordinate_system"` and an `id`.
+- **`coordinate_systems`** sit directly on the multiscale node, each with `"type": "coordinate_system"` and an `id`.
 - **`data`** replaces 0.6 `datasets` and the round-1 singlescale child nodes. It lists **multiscale array** objects, one per resolution level, each with an optional `name` and a path object; they have no `type` field. Array objects are not declarations and have no `id`.
-- **`coordinateTransformations`** on the multiscale map the highest-resolution array into a coordinate system:
+- **`coordinate_transformations`** on the multiscale map the highest-resolution array into a coordinate system:
   - `input` MUST reference the enclosing multiscale (type `multiscale`), standing for its highest-resolution array.
-  - `output` MUST reference a coordinate system in the multiscale's `coordinateSystems`, and all transformations MUST have the same `output`.
+  - `output` MUST reference a coordinate system in the multiscale's `coordinate_systems`, and all transformations MUST have the same `output`.
   - Both SHOULD use the short (string) form.
-- Every array other than the highest-resolution one MUST have **`downsamplingTransformations`**: exactly one `scale`, optionally followed by one `translation`, from this array to the highest-resolution array. They have no `input` or `output` fields; these are implicit. They can be cast into a regular coordinate transformation (a `scale`, or a `sequence` of `scale` and `translation`).
+- Every array other than the highest-resolution one MUST have **`downsampling_transformations`**: exactly one `scale`, optionally followed by one `translation`, from this array to the highest-resolution array. They have no `input` or `output` fields; these are implicit. They can be cast into a regular coordinate transformation (a `scale`, or a `sequence` of `scale` and `translation`).
 - The multiscale MAY carry `traits`.
 
 ### 8.3 Example
@@ -358,7 +359,7 @@ Multiscale, `raw/zarr.json`:
     "type": "multiscale",
     "id": "000001",
     "name": "raw",
-    "coordinateSystems": [
+    "coordinate_systems": [
       {
         "type": "coordinate_system",
         "id": "000002",
@@ -370,7 +371,7 @@ Multiscale, `raw/zarr.json`:
         ]
       }
     ],
-    "coordinateTransformations": [
+    "coordinate_transformations": [
       { "type": "scale", "scale": [0.9, 0.45, 0.45], "input": "000001", "output": "000002" }
     ],
     "data": [
@@ -379,7 +380,7 @@ Multiscale, `raw/zarr.json`:
       },
       {
         "path": { "type": "zarr", "format": "relative", "href": "./s1" },
-        "downsamplingTransformations": [
+        "downsampling_transformations": [
           { "type": "scale", "scale": [1, 2, 2] },
           { "type": "translation", "translation": [0, 0.5, 0.5] }
         ]
@@ -415,7 +416,20 @@ A non-normative section on IO performance is added:
 
 ## 10. Naming conventions
 
-Keys use camelCase as in previous versions (`coordinateSystems`, `coordinateTransformations`, `downsamplingTransformations`, `extensionManifest`, `mustUnderstand`). Built-in `type` values such as `coordinate_system` use snake_case. Moving keys to snake_case is left to the snake_case sub-RFC (see §11) and is not changed by this revision.
+RFC-8 implements the snake_case naming rules of [RFC-15](https://ngff.openmicroscopy.org/rfc/15/index.html) (snake_case keys and spec-defined identifiers).
+
+Renamed in the RFC-8 text and examples:
+
+| Before | After |
+|---|---|
+| `coordinate_systems` | `coordinate_systems` |
+| `coordinate_transformations` | `coordinate_transformations` |
+| `downsampling_transformations` | `downsampling_transformations` |
+| `extension_manifest` | `extension_manifest` |
+| `map_axis` (transformation type) | `map_axis` |
+| `by_dimension` (transformation type) | `by_dimension` |
+
+Keys in the extension examples (`image_id`, `control_points`, `contrast_limits`, `is_disabled`) are snake_case as well. Prior-art examples from other tools (Neuroglancer, WEBKNOSSOS, OMERO) keep their original spelling.
 
 ---
 
@@ -429,7 +443,6 @@ These topics are removed from RFC-8 and will be specified in separate sub-RFCs, 
 | **Labels** | Label image traits and per-label properties |
 | **bioformats2raw and OME-XML** | Series layout and the OME/METADATA.ome.xml mapping |
 | **Absolute and remote references** | Absolute paths and URLs, authentication and security |
-| **snake_case** | Making keys and identifiers consistent with Zarr |
 | **Legacy multiscales** | A `legacy_multiscale` node type for unchanged 0.5 and 0.6 images |
 | **Singlescale images** | A node type for images with a single resolution level |
 
@@ -481,7 +494,7 @@ The RFC lists these under "Future possibilities":
 |---|---|
 | `attributes` mixes required, optional and extension metadata | Replaced by typed traits; node-type fields on the node (§2, §3) |
 | Node subtypes inferred by inspecting `attributes` | Typed traits with schemas (§3) |
-| Prefix namespacing is weak; no schema discovery | URI-based types and `extensionManifest` (§4) |
+| Prefix namespacing is weak; no schema discovery | URI-based types and `extension_manifest` (§4) |
 | Extensions should be a separate RFC | Extension mechanism specified in RFC-8; content types moved to sub-RFCs (§4, §11) |
 | Name uniqueness is hard to validate | Names optional, not required to be unique (§6) |
 | Required / unique IDs, ideally UUIDs | IDs required on every declaration; UUIDv7 recommended where UUIDs are used (§6) |
@@ -490,7 +503,7 @@ The RFC lists these under "Future possibilities":
 | No rules for inline vs referenced metadata conflicts | Not resolved: inlining is still allowed; see "Redundant metadata" in the RFC (§8.1) |
 | Purpose of singlescale unclear; transform split confusing | Singlescale removed; `array` objects with downsampling transformations relative to the highest resolution (§8.2) |
 | Scaling to many nodes; IO performance | Consolidated metadata as an optional cache (§9) |
-| snake_case | Deferred to sub-RFC (§10, §11) |
+| snake_case | Adopted following RFC-15 (§10) |
 | HCS gaps, label colour metadata, bioformats2raw / OME-XML upgrade path | Deferred to sub-RFCs (§11) |
 | Security and portability of remote references | Deferred to sub-RFC (§11) |
 | No upgrade path for existing 0.5 / 0.6 data | `legacy_multiscale` proposed for a sub-RFC (§11) |
