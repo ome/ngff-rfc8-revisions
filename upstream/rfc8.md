@@ -3241,7 +3241,7 @@ that should be explored.
 | 2026-10-19 | [Comment 2](./comments/2/index.md) (B. Best) | [ome/ngff#627](https://github.com/ome/ngff/pull/627) |
 | 2026-11-01 | [Comment 3](./comments/3/index.md) (C. Bevilacqua) | [ome/ngff#647](https://github.com/ome/ngff/pull/647) |
 | 2026-11-17 | Revised in response to the first round of comments ([v2](./versions/v2-2026-11/index.md)) | [ome/ngff#667](https://github.com/ome/ngff/pull/667) |
-| TBD | Adopted the snake_case naming rules of RFC-15 | TBD |
+| TBD | Revised after v2, including the snake_case naming rules of RFC-15 (see [Changes after v2](#changes-after-v2)) | TBD |
 
 ### Changes from v0 to v1
 
@@ -3279,6 +3279,21 @@ v2 also:
 
 ### Changes after v2
 
+- Separates the document-level fields from the node: `version`, `extension_manifest` and document-level `traits` live in the [OME-Zarr envelope](#ome-zarr-envelope), which holds the content node in its `content` field.
+- Replaces the reference and path forms of v2 with [locators](#locator-interface): objects whose `steps` hold `relative`, `zarr`, `json` and `id` steps.
+  Locator steps are an extension point, and custom step types may produce other results.
+  The plain ID string shorthand of v2 is removed and listed as an open question.
+- Splits nodes into [node definitions and node references](#node-definitions-and-node-references).
+  A node reference has its own `id`, and its `name` and `traits` apply in the context of the referencing collection.
+  It can locate a node in the same or another document, also through a chain of node references.
+  Collections can contain node definitions of any node type.
+- Defines the terms interface, type and extension point, and titles type sections by type and interface, e.g. "`multiscale` Node type".
+- Rewrites the [Extensions](#extensions) section.
+  Custom type names are `<extension ID>#<local name>`, and extension IDs only need to be unique within a manifest (URIs are recommended).
+  It lists the extension points, defines default rules for [unsupported custom types](#unsupported-custom-types) and adds recommendations for extension designers.
+  The desired characteristics now live in the external Extensibility Manifesto.
+- Aligns multiscale coordinate transformations with the 0.6 specification: one transformation maps the multiscale to its intrinsic coordinate system, and further transformations relate the intrinsic coordinate system to other coordinate systems of the multiscale.
+  `data` is ordered from the highest to the lowest resolution, and every resolution level needs a `ref`.
 - Adopts the snake_case naming rules of [RFC-15](../15/index.md) instead of deferring snake_case to a sub-RFC.
   Renamed keys: `coordinateSystems` → `coordinate_systems`, `coordinateTransformations` → `coordinate_transformations`,
   `downsamplingTransformations` → `downsampling_transformations`, `extensionManifest` → `extension_manifest`.
