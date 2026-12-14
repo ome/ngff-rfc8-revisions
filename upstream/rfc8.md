@@ -171,8 +171,9 @@ consistent framework.
 
 The following sections describe the proposed metadata framework in detail. They
 define the building blocks, the abstract structure, and the node types and
-coordinate transformations in order. Each section includes schemas and small illustrative examples intended
-to explain the structure and relationships between the different components.
+coordinate transformations in order. Each section includes schemas and small
+illustrative examples intended to explain the structure and relationships
+between the different components.
 
 The examples in these sections are deliberately minimal and focus on
 illustrating individual aspects of the proposal, e.g.:
@@ -1198,11 +1199,10 @@ An `Axis` object describes one dimension of a coordinate system, as defined in R
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"name"` | string | yes | Value MUST be the name of the axis, as defined in RFC-5. |
-| `"type"` | string | as defined in RFC-5 | Value MUST be one of the axis types listed below or a custom type defined by an [extension](#extensions). |
+| `"type"` | string | as defined in RFC-5 | Value MUST be `"index"`, `"space"`, `"time"`, `"channel"`, `"coordinate"` or `"displacement"`, or a custom type defined by an [extension](#extensions). |
 
 Further fields, e.g. `unit`, are defined by RFC-5 and depend on the axis type.
-RFC-5 defines the axis types `array`, `space`, `time`, `channel`, `coordinate` and `displacement`.
-This RFC renames the `array` axis type to `index`; the other axis types keep their RFC-5 names.
+RFC-5 defines these axis types, but calls the `index` axis type `array`; this RFC renames it to `index`.
 
 The `type` field of an `Axis` object is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
 
