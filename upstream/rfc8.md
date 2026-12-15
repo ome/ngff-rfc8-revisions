@@ -1211,7 +1211,7 @@ Depending on the context, the `input` and `output` locators locate objects of di
 - The `output` field MUST be a locator that locates a coordinate system in the `coordinate_systems` field of the multiscale.
 - The `output` fields of all transformations MUST locate the same coordinate system.
 
-**Node/Multiscales > scene > coordinate_transformations**:
+**Collection > scene > coordinate_transformations**:
 In the context of node-level transformations between different multiscales, the following requirements apply:
 - The `input` and `output` fields MUST be locators that locate the corresponding coordinate systems.
 
