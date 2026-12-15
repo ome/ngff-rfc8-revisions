@@ -2897,6 +2897,8 @@ So at the time being, we are favouring _informal guidance_ over _formal constrai
 - they don’t explicitly support the extension (and therefore don’t know about the trait), so they will simply ignore-but-preserve the misplaced trait (as for any other unsupported trait);
 - they do explicitly support the extension, in which case they will know on which type of objects to look for it, and may simply ignore-but-preserve it whenever it is found at an unexpected place.
 
+See the [corresponding discussion on GitHub](https://github.com/ome/ngff-rfc8-revisions/issues/80).
+
 **(B) Mandating that only one trait of any type can be used in any object.** In the current proposal, there is nothing preventing a trait-accepting object from carrying several traits of the same type.
 
 While it may make sense for some traits to be used more than once, for some other traits this can result in undefined behaviours, unless the documentation of a trait explicitly states what an implementation should do upon encountering the trait more than once on any object (e.g. only use the first occuring trait? the last occuring one? somehow “merge” the contents of all instances into one, according to some trait-specific merge algorithm?).
@@ -2942,6 +2944,8 @@ instead of
 ```
 
 which would be explicitly forbidden (no more than one `https://example.org/my-ngff-extension#MyCustomTrait` in any `traits` array).
+
+See the [corresponding discussion on GitHub](https://github.com/ome/ngff-rfc8-revisions/issues/79).
 
 #### Defining an extension management strategy.
 
