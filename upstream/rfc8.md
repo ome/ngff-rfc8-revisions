@@ -1528,10 +1528,12 @@ The JSON-Schema for that extension could be:
 A LinkML schema for the same extension, if one were provided, could be:
 
 ```yaml
-id: https://ngff.example.org/omero#
+id: https://ngff.example.org/omero-extension-linkml-schema
 name: OMERO connector extension for OME-Zarr
 prefixes:
     linkml: https://w3id.org/linkml/
+    omero: https://ngff.example.org/omero#
+default_prefix: omero
 imports:
     - linkml:types
 default_range: string
