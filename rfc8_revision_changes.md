@@ -74,6 +74,7 @@ Traits replace `attributes`. The design is inspired by Rust traits: shared behav
 - `traits` is a list of objects. Each trait has a `type`: a keyword for built-in traits, an extension-derived identifier for custom traits.
 - Node types describe structure; traits describe function, i.e. what the data represents and how it relates to other nodes.
 - Traits are composable. A node can carry any number of traits, so independent aspects can be combined without defining a new node type for each combination.
+- A `traits` array MUST NOT contain more than one trait of the same `type`. Several values of one kind (e.g. one entry per acquisition of a plate) go into a list inside a single trait. This keeps node reference overrides, which replace the trait of the same `type`, unambiguous.
 - A trait's fields sit inside the trait object, not on the node.
 - Both collections and multiscales can carry traits.
 - Readers that do not understand a trait MAY ignore it and still traverse the node based on its node type. Readers MUST preserve data from unknown extensions and pass it through to client code.

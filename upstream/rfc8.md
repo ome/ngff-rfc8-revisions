@@ -535,7 +535,7 @@ The `name` and `traits` of a node reference apply in the context of the referenc
 This allows a collection to add information to a node that is only valid within the collection, e.g. rendering settings or relationships to other nodes of the collection, without modifying the referenced node.
 
 - When the referenced node is read through the node reference, i.e. from the referencing collection, its traits are the traits of the referenced node merged with the traits of the node reference.
-  If both carry traits of the same `type`, the traits of the node reference replace the traits of the referenced node with that `type`.
+  If both carry a trait of the same `type`, the trait of the node reference replaces the trait of the referenced node.
   Traits are replaced as a whole; their fields are not merged.
 - The same rule applies to `name`: if the node reference has a `name`, it replaces the `name` of the referenced node in the context of the collection.
   Otherwise, the `name` of the referenced node applies.
@@ -604,6 +604,12 @@ The node type and the traits of a node have separate roles.
 The node type defines the structure of a node: which fields it has and how readers traverse it and resolve its children.
 Traits define the function of a node: what the data represents and how it relates to other nodes, e.g. that a collection is a plate, a well or a scene, or that an image contains labels.
 A node may carry any number of traits, so independent aspects can be combined on the same node without defining a new node type for each combination.
+
+A `traits` array MUST NOT contain more than one trait of the same `type`.
+This applies to every `traits` field, i.e. those of node definitions, node references and the [OME-Zarr envelope](#ome-zarr-envelope).
+Implementations MUST report an error if a `traits` array contains several traits of the same `type`.
+A trait type that needs to hold several values, e.g. one entry per acquisition of a plate, holds them in a list inside a single trait.
+This keeps the trait of a given `type` on a node unambiguous, including when a [node reference](#rfcs:rfc8:node-references-context) replaces it.
 
 (rfcs:rfc8:abstract-structure-traits-schema)=
 ##### Schema
@@ -2909,9 +2915,7 @@ We welcome the feedback of the community on those questions surrounding the `imp
 
 #### Improving traits
 
-In particular:
-
-**(A) Limiting where specific traits can be used?** In the current proposal, any custom trait can be used on any node (and more generally on any object that has a `traits` field). We may consider a system (to be designed) allowing to express formal constraints about which trait can be used on which object.
+**Limiting where specific traits can be used?** In the current proposal, any custom trait can be used on any node (and more generally on any object that has a `traits` field). We may consider a system (to be designed) allowing to express formal constraints about which trait can be used on which object.
 
 However, such a system would run into the fundamental problem that both the list of trait types and the list of objects that can accept traits are open-ended. New traits and new trait-accepting objects can be introduced at any time by new extensions. Therefore, any constraint like “this trait can only be used on the following types of nodes” would mean (if expressed in a formal, enforceable manner) that the trait would be unusable on any new node type defined by an extension that was created later than the trait, until the trait itself is updated (maybe through a new version of the extension that defines it) to explicitly amend the constraint. In effect, this would drastically reduce the _composability_ of extensions, which we see as a key aspect of the entire “trait” concept.
 
@@ -2921,54 +2925,6 @@ So at the time being, we are favouring _informal guidance_ over _formal constrai
 - they do explicitly support the extension, in which case they will know on which type of objects to look for it, and may simply ignore-but-preserve it whenever it is found at an unexpected place.
 
 See the [corresponding discussion on GitHub](https://github.com/ome/ngff-rfc8-revisions/issues/80).
-
-**(B) Mandating that only one trait of any type can be used in any object.** In the current proposal, there is nothing preventing a trait-accepting object from carrying several traits of the same type.
-
-While it may make sense for some traits to be used more than once, for some other traits this can result in undefined behaviours, unless the documentation of a trait explicitly states what an implementation should do upon encountering the trait more than once on any object (e.g. only use the first occuring trait? the last occuring one? somehow “merge” the contents of all instances into one, according to some trait-specific merge algorithm?).
-
-We may close that loophole in a future revision of this RFC by explicitly mandating that the `traits` array of any trait-accepting object MUST NOT contain more than one trait with any given `type`.
-
-With such a constraint, if it makes sense for the data contained in a trait to be present multiple times on the same object, then it would be the responsibility of the trait itself to accomodate multiple values of its own data, so that one instance of the trait can contain all the data items, rather than having several instances each containing one data item. That is, something like this:
-
-```jsonc
-{
-  "traits": [
-    {
-      "type": "https://example.org/my-ngff-extension#my_custom_trait",
-      "my_data_items": [
-        { /* trait-specific data item 1 */ },
-        { /* trait-specific data item 2 */ },
-        { /* ... */ }
-      ]
-    }
-  ]
-}
-```
-
-instead of
-
-```jsonc
-{
-  "traits": [
-    {
-      "type": "https://example.org/my-ngff-extension#my_custom_trait",
-      "my_data_item": { /* trait-specific data item 1 */ }
-    },
-    {
-      "type": "https://example.org/my-ngff-extension#my_custom_trait",
-      "my_data_item": { /* trait-specific data item 2 */ }
-    },
-    {
-      "type": "https://example.org/my-ngff-extension#my_custom_trait",
-      "my_data_item": { /* ... */ }
-    }
-  ]
-}
-```
-
-which would be explicitly forbidden (no more than one `https://example.org/my-ngff-extension#MyCustomTrait` in any `traits` array).
-
-See the [corresponding discussion on GitHub](https://github.com/ome/ngff-rfc8-revisions/issues/79).
 
 #### Defining an extension management strategy.
 
@@ -3227,3 +3183,4 @@ v2 also:
   Renamed coordinate transformation types in the type tier table: `mapAxis` → `map_axis`, `byDimension` → `by_dimension`.
 - Keys of the custom types in the extension examples are snake_case as well (`image_id`, `control_points`, `contrast_limits`, `is_disabled`), following the recommendation for extensions.
   Prior-art examples from other tools keep their original spelling.
+- A `traits` array MUST NOT contain more than one trait of the same `type`, so that a trait of a node reference replaces exactly one trait of the referenced node.
