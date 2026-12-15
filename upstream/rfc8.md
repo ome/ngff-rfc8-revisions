@@ -224,6 +224,8 @@ and the [`Downsampling Transformation` interface](#downsampling-transformation-i
 Each interface section states whether its `type` field is an extension point.
 Sections that define a type are titled by the value of its `type` field followed by the interface it belongs to, e.g. "`multiscale` Node type".
 
+All keys and identifiers in this RFC follow the snake_case naming rules of [RFC-15](../15/index.md).
+
 ### Features deferred to subsequent sub-RFC
 
 This RFC will defer the definition of some features to forthcoming sub-RFCs.
@@ -240,7 +242,6 @@ The following features are being deferred to sub-RFCs:
 | **Labels** | Label image traits and per-label properties |
 | **bioformats2raw and OME-XML** | Series layout and the OME/METADATA.ome.xml mapping |
 | **Absolute and remote references** | Absolute paths and URLs, authentication and security |
-| **snake_case** | Making keys and identifiers consistent with Zarr |
 | **Legacy multiscales** | A `legacy_multiscale` node type for unchanged 0.5 and 0.6 images |
 | **Singlescale images** | A node type for images with a single resolution level |
 
@@ -300,9 +301,11 @@ A locator MUST be an object with the following field:
 
 The steps are resolved in order, as described in [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type) of the `Locator Step` interface.
 
-The `steps` of a locator MAY end with an `id` step, which selects a declaration in the metadata document located by the preceding steps, or in the current metadata document if it is the only step. An `id` step MUST NOT appear anywhere else in a locator.
+Each step is applied to the result of the previous step, or, for the first step, to the location and metadata document that contain the locator, and produces a result of its own.
+A locator locates the result of its last step; if that result is a metadata document, the locator locates its [content node](#ome-zarr-envelope).
+With the step types defined by this RFC, the result can also be a Zarr array or a declaration selected by an `id` step.
+Custom step types MAY produce other results, e.g. a Parquet table or an object selected by a JSONPath expression (see [Field: `type`](#rfcs:rfc8:locator-step-interface-field-type)).
 A locator that references a declaration in the same metadata document SHOULD consist of a single `id` step.
-A locator without an `id` step locates whatever its last step results in: for a metadata document, its [content node](#ome-zarr-envelope); for a Zarr array, that array.
 For example, `{"steps": [{"type": "zarr", "path": "./raw"}]}` locates the content node of the Zarr group `./raw`.
 
 Wherever a locator references a declaration, e.g. in the `input` and `output` fields of coordinate transformations,
@@ -312,7 +315,7 @@ Implementations MUST report an error if the `type` of the located declaration is
 (rfcs:rfc8:locator-interface-resolution)=
 ##### Locator resolution
 
-Resolving a [node reference](#node-definitions-and-node-references) means loading the document its `ref` locates and selecting the located node, i.e. the content node of that document or the node selected by a final `id` step, and, if that node contains node references, resolving those in turn.
+Resolving a [node reference](#node-definitions-and-node-references) means loading the document its `ref` locates and selecting the located node, i.e. the content node of that document or the node selected by its final step, e.g. an `id` step, and, if that node contains node references, resolving those in turn.
 Resolving node references MUST NOT form a cycle: the `ref` of a node reference MUST NOT locate a node that contains that node reference, e.g. its enclosing collection, either directly or through a chain of other node references.
 Implementations MUST detect cycles and MUST stop resolving and report an error when they encounter one.
 
@@ -364,11 +367,11 @@ Steps are resolved as follows:
 - A `json` step reads the file at the current location as a [standalone JSON](#standalone-json) metadata document, which becomes the current metadata document.
   Its directory becomes the current location.
 - An `id` step selects the declaration with the given ID in the current metadata document.
-  It is optional, and if present MUST be the last step (see [`Locator` schema](#rfcs:rfc8:locator-interface-schema)).
   The value of its `id` field MUST follow the [ID rules](#ids).
   Implementations MUST report an error if no declaration with the given ID exists in the current metadata document.
+  The declaration is the result of the step. None of the step types defined by this RFC can be applied to a declaration, so an `id` step is always the last step of a locator.
 
-Implementations MUST report an error if a step cannot be applied to the result of the previous step, e.g. if a `json` step follows a `zarr` step.
+Implementations MUST report an error if a step cannot be applied to the result of the previous step, e.g. if a `json` step follows a `zarr` step or any step follows an `id` step.
 Implementations MUST use the step types to determine how to access a location and MUST NOT infer it from a path string (e.g. from a `.json` suffix or a `file://` or `https://` prefix).
 
 An extension that defines a custom step type defines its fields and which results of a previous step it accepts and produces.
@@ -414,7 +417,7 @@ For readability, the examples in this document use short IDs such as `"000001"`.
 #### `Declaration` interface
 
 Every object that can be referenced is declared exactly once.
-A declaration is the place where an object's `id` and its other fields are defined, e.g. an entry in a `nodes` or `coordinateSystems` array.
+A declaration is the place where an object's `id` and its other fields are defined, e.g. an entry in a `nodes` or `coordinate_systems` array.
 
 (rfcs:rfc8:declaration-interface-schema)=
 ##### Schema
@@ -489,7 +492,7 @@ Every node type has two forms:
 
 - A **node definition** stores the node itself.
   It has the fields of the [`Node` interface](#node-interface) and the body fields that its node type defines,
-  e.g. `nodes` for a `collection` node, or `data`, `coordinateSystems` and `coordinateTransformations` for a `multiscale` node.
+  e.g. `nodes` for a `collection` node, or `data`, `coordinate_systems` and `coordinate_transformations` for a `multiscale` node.
 - A **node reference** points to a node that is defined elsewhere: the [content node](#ome-zarr-envelope) of another metadata document, or a node declared in the same or another metadata document.
   It has a `ref` field whose [locator](#locator-interface) locates that node, and none of the body fields of its node type.
 
@@ -512,7 +515,7 @@ A node reference has the following fields:
 | `"type"` | string | yes | Value MUST be the node type of the referenced node. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the referenced node: the content node of another metadata document or, with a final `id` step, a node declared in the same or another metadata document. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates the referenced node: the content node of another metadata document or a node declared in the same or another metadata document, e.g. with a final `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). |
 
 A node reference MUST NOT contain any other fields.
@@ -555,8 +558,8 @@ For example, a multiscale stored in `./nuclei` carries a trait of a viewer exten
         { "type": "https://viewer-a.example.com/settings#layer", "visible": true, "opacity": 1.0 }
       ],
       "data": [...],
-      "coordinateSystems": [...],
-      "coordinateTransformations": [...]
+      "coordinate_systems": [...],
+      "coordinate_transformations": [...]
     }
   }
 }
@@ -631,13 +634,13 @@ It holds the document-level fields and a single `Node` in its `content` field.
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"version"` | string | yes | Value MUST be the version of the OME-Zarr specification, as defined in previous spec versions. |
-| `"extensionManifest"` | array | no | Value MUST be an array of extension objects. MUST be present if the document uses extension-defined custom types. See [Extension manifest](#extension-manifest). |
+| `"extension_manifest"` | array | no | Value MUST be an array of extension objects. MUST be present if the document uses extension-defined custom types. See [Extension manifest](#extension-manifest). |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects that apply to the metadata document. See [Field: `traits`](#rfcs:rfc8:ome-zarr-envelope-field-traits). |
 | `"content"` | object | yes | Value MUST be a `Node` object. |
 
 The `Node` stored in the `content` field is called the content node of the metadata document.
 It MUST be a node definition and has the same schema as any other node definition, e.g. one declared in the `nodes` field of a `collection` node.
-Document-level fields such as `version`, `extensionManifest` and `traits` are not fields of the `Node` interface,
+Document-level fields such as `version`, `extension_manifest` and `traits` are not fields of the `Node` interface,
 so a node can be moved between documents (e.g. by replacing a node reference with the node definition it locates, or by splitting a node out into its own document) without adding or removing them.
 
 (rfcs:rfc8:ome-zarr-envelope-field-traits)=
@@ -663,7 +666,7 @@ next to the multiscale but outside of its node definition:
     "traits": [
       {
         "type": "scene",
-        "coordinateSystems": [
+        "coordinate_systems": [
           {
             "type": "coordinate_system",
             "id": "000004",
@@ -671,7 +674,7 @@ next to the multiscale but outside of its node definition:
             "axes": [...]
           }
         ],
-        "coordinateTransformations": [
+        "coordinate_transformations": [
           {
             "type": "affine",
             "affine": [...],
@@ -686,7 +689,7 @@ next to the multiscale but outside of its node definition:
       "id": "000001",
       "name": "brain",
       "data": [...],
-      "coordinateSystems": [
+      "coordinate_systems": [
         {
           "type": "coordinate_system",
           "id": "000002",
@@ -694,7 +697,7 @@ next to the multiscale but outside of its node definition:
           "axes": [...]
         }
       ],
-      "coordinateTransformations": [...]
+      "coordinate_transformations": [...]
     }
   }
 }
@@ -905,7 +908,7 @@ It follows the rules in [Node definitions and node references](#node-definitions
 | `"type"` | string | yes | Value MUST be `"collection"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. In the context of the referencing collection, it replaces the `name` of the referenced node. |
-| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `collection` node: the content node of another metadata document or, with a final `id` step, a `collection` node declared in the same or another metadata document. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `collection` node: the content node of another metadata document or a `collection` node declared in the same or another metadata document, e.g. with a final `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). In the context of the referencing collection, they are merged with the traits of the referenced node. |
 
 A `collection` node reference MUST NOT contain any other fields; in particular, it MUST NOT contain the body fields of the [`collection` Node type](#collection-node-type).
@@ -949,8 +952,8 @@ A collection includes a multiscale defined elsewhere, e.g. in another metadata d
 | `"id"` | string | yes | Value MUST be the identifier of the declared object. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
 | `"data"` | array | yes | Value MUST be an array of [multiscale array](#multiscale-array-resolution-level) objects. |
-| `"coordinateSystems"` | array | yes | Value MUST be an array of [`coordinate_system`](#coordinate_system-declaration-type) objects. |
-| `"coordinateTransformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects, the output of which MUST be present in the `coordinateSystems` array. |
+| `"coordinate_systems"` | array | yes | Value MUST be an array of [`coordinate_system`](#coordinate_system-declaration-type) objects. |
+| `"coordinate_transformations"` | array | yes | Value MUST be an array of [`Coordinate Transformation`](#coordinate-transformation-interface) objects, the output of which MUST be present in the `coordinate_systems` array. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface).|
 
 This table defines a `multiscale` node definition, which MUST NOT have a `ref` field.
@@ -972,8 +975,8 @@ This table defines a `multiscale` node definition, which MUST NOT have a `ref` f
               },
               ...
             ],
-            "coordinateSystems": [...],
-            "coordinateTransformations": [...],
+            "coordinate_systems": [...],
+            "coordinate_transformations": [...],
             "traits": [...]
         }
     }
@@ -995,13 +998,13 @@ Instead, they are stored in the `data` field of a [`multiscale` node](#multiscal
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. |
-| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `{"steps": [{"type": "zarr", "path": "./s0"}]}`. It MUST NOT contain an `id` step. |
-| `"downsamplingTransformations"` | array | no | Value MUST be an array of [`Downsampling Transformation`](#downsampling-transformation-interface) objects, from this resolution level to the highest-resolution level. |
+| `"ref"` | object | no | Value MUST be a [locator](#locator-interface) that locates a Zarr array, e.g. `{"steps": [{"type": "zarr", "path": "./s0"}]}`. |
+| `"downsampling_transformations"` | array | no | Value MUST be an array of [`Downsampling Transformation`](#downsampling-transformation-interface) objects, from this resolution level to the highest-resolution level. |
 
-(rfcs:rfc8:array-node-field-downsamplingTransformations)=
-###### Field: `downsamplingTransformations`
+(rfcs:rfc8:array-node-field-downsampling_transformations)=
+###### Field: `downsampling_transformations`
 
-Multiscale array objects other than the highest-resolution object MUST have a `downsamplingTransformations` field, which
+Multiscale array objects other than the highest-resolution object MUST have a `downsampling_transformations` field, which
 - is an array of objects that conform to the [`Downsampling Transformation` interface](#downsampling-transformation-interface).
 - contains and only contains either a single `scale` transformation, or a `scale` transformation followed by a `translation` transformation.
 
@@ -1016,15 +1019,15 @@ the `input` is the multiscale array object itself, and the `output` is the highe
       "type": "multiscale",
       "id": "000001",
       "name": "our_first_pyramid",
-      "coordinateSystems": [...],
-      "coordinateTransformations": [...],
+      "coordinate_systems": [...],
+      "coordinate_transformations": [...],
       "data": [
         {
           "ref": {"steps": [{"type": "zarr", "path": "s0"}]}
         },
         {
           "ref": {"steps": [{"type": "zarr", "path": "s1"}]},
-          "downsamplingTransformations": [
+          "downsampling_transformations": [
             {"type": "scale", "scale": [1, 2, 2]},
             {"type": "translation", "translation": [0, 0.5, 0.5]}
           ]
@@ -1049,7 +1052,7 @@ It follows the rules in [Node definitions and node references](#node-definitions
 | `"type"` | string | yes | Value MUST be `"multiscale"`. |
 | `"id"` | string | yes | Value MUST be the identifier of the node reference. IDs MUST be unique within the JSON document where they are defined. IDs MUST follow the [ID rules](#ids). The value MAY differ from the `id` of the referenced node. |
 | `"name"` | string | no | Value MUST be a non-empty string intended for human-readable display. In the context of the referencing collection, it replaces the `name` of the referenced node. |
-| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `multiscale` node: the content node of another metadata document or, with a final `id` step, a `multiscale` node declared in the same or another metadata document. |
+| `"ref"` | object | yes | Value MUST be a [locator](#locator-interface) that locates a `multiscale` node: the content node of another metadata document or a `multiscale` node declared in the same or another metadata document, e.g. with a final `id` step. |
 | `"traits"` | array | no | Value MUST be an array of `Trait` objects. [See traits section](#trait-interface). In the context of the referencing collection, they are merged with the traits of the referenced node. |
 
 A `multiscale` node reference MUST NOT contain any other fields; in particular, it MUST NOT contain the body fields of the [`multiscale` Node type](#multiscale-node-type).
@@ -1072,14 +1075,14 @@ For example, a collection that includes the multiscale stored in the Zarr group 
 
 Coordinate systems and transformations can be stored in two distinct locations:
 
-- For multiscale images, they can be stored directly in the `coordinateSystems` and `coordinateTransformations` fields of the multiscale node.
+- For multiscale images, they can be stored directly in the `coordinate_systems` and `coordinate_transformations` fields of the multiscale node.
 - For collections of two or more images in a common coordinate system, RFC-5 defines a parent-level metadata format.
-  In this layout, `coordinateTransformations` define relationships between different `coordinateSystems`,
+  In this layout, `coordinate_transformations` define relationships between different `coordinate_systems`,
   which may be associated with multiscale images:
 
 ```jsonc
 {
-  "coordinateTransformations": [
+  "coordinate_transformations": [
     {
       "type": "translation",
       "translation": [0, 0, 100],
@@ -1106,7 +1109,7 @@ Each `input` and `output` is a [locator](#locator-interface) that references a d
       "traits": [
         {
           "type": "scene",
-          "coordinateSystems": [
+          "coordinate_systems": [
             {
               "type": "coordinate_system",
               "id": "000002",
@@ -1114,7 +1117,7 @@ Each `input` and `output` is a [locator](#locator-interface) that references a d
               "axes": [...]
             }
           ],
-          "coordinateTransformations": [
+          "coordinate_transformations": [
             {
               "type": "translation",
               "translation": [0, 0, 100],
@@ -1199,16 +1202,16 @@ Depending on the context, the `input` and `output` locators locate objects of di
 | Context | `input` | `output` |
 | - | - | - |
 | **scene** | `{"steps": [{"type": "id", "id": "000002"}]}` or `{"steps": [{"type": "zarr", "path": "./imageA"}, {"type": "id", "id": "000005"}]}` | `{"steps": [{"type": "id", "id": "000003"}]}` or `{"steps": [{"type": "zarr", "path": "./imageB"}, {"type": "id", "id": "000006"}]}` |
-| **Multiscale > coordinateTransformations** | `{"steps": [{"type": "id", "id": "000001"}]}` (the enclosing multiscale) | `{"steps": [{"type": "id", "id": "000002"}]}` |
+| **Multiscale > coordinate_transformations** | `{"steps": [{"type": "id", "id": "000001"}]}` (the enclosing multiscale) | `{"steps": [{"type": "id", "id": "000002"}]}` |
 
-**Multiscale > coordinateTransformations**: In the context of multiscales transformations, the following requirements apply:
+**Multiscale > coordinate_transformations**: In the context of multiscales transformations, the following requirements apply:
 - The `input` field MUST be a locator that locates the enclosing [`multiscale` node](#multiscale-node-type).
   It stands for the highest resolution level in the `data` field of the multiscale.
   Lower resolution levels are related to the highest-resolution one by their [downsampling transformations](#downsampling-transformation-interface).
-- The `output` field MUST be a locator that locates a coordinate system in the `coordinateSystems` field of the multiscale.
+- The `output` field MUST be a locator that locates a coordinate system in the `coordinate_systems` field of the multiscale.
 - The `output` fields of all transformations MUST locate the same coordinate system.
 
-**Node/Multiscales > scene > coordinateTransformations**:
+**Node/Multiscales > scene > coordinate_transformations**:
 In the context of node-level transformations between different multiscales, the following requirements apply:
 - The `input` and `output` fields MUST be locators that locate the corresponding coordinate systems.
 
@@ -1230,7 +1233,7 @@ A downsampling transformation MUST NOT contain any other fields; in particular, 
 
 The `type` field of a `Downsampling Transformation` is not an extension point.
 
-A `downsamplingTransformations` array MUST contain exactly one `"scale"` transformation, which MAY be followed by exactly one `"translation"` transformation.
+A `downsampling_transformations` array MUST contain exactly one `"scale"` transformation, which MAY be followed by exactly one `"translation"` transformation.
 The translation accounts for the offset of the origin pixel due to the downsampling grid.
 
 The downsampling transformations of a multiscale array object can be cast into a coordinate transformation by adding the implicit fields:
@@ -1249,12 +1252,12 @@ The `scene` trait MUST be an object with the following fields:
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"type"` | string | yes | Value MUST be `"scene"`. |
-| `"coordinateSystems"` | array | no | Values MUST be valid instances of [`coordinate_system`](#coordinate_system-declaration-type) objects. |
-| `"coordinateTransformations"` | array | yes | Values MUST be valid instances of [`Coordinate Transformation`](#coordinate-transformation-interface) objects |
+| `"coordinate_systems"` | array | no | Values MUST be valid instances of [`coordinate_system`](#coordinate_system-declaration-type) objects. |
+| `"coordinate_transformations"` | array | yes | Values MUST be valid instances of [`Coordinate Transformation`](#coordinate-transformation-interface) objects |
 
 A `scene` metadata object can be defined in the `traits` of a collection to enrich the collection with spatial information of the nodes within the collection.
 The `scene` trait may also be used in the [`traits`](#rfcs:rfc8:ome-zarr-envelope-field-traits) of the OME-Zarr envelope, to declare coordinate systems and transformations that belong to the metadata document but not to its content node.
-The `scene` trait allows to clearly distinguish between the spatial information pertaining to an individual multiscale image (which is stored in the `coordinateSystems` and `coordinateTransformations` fields of the multiscale node)
+The `scene` trait allows to clearly distinguish between the spatial information pertaining to an individual multiscale image (which is stored in the `coordinate_systems` and `coordinate_transformations` fields of the multiscale node)
 and the spatial information pertaining to the collection of images (which is stored in the `scene` trait of the collection).
 
 ## Extensions
@@ -1375,7 +1378,7 @@ In the current state of the specification, the available extension points are:
 
 #### Extension manifest
 
-Any JSON file that makes use of extension-defined custom types MUST declare an extension manifest, which MUST list every extension used within the file. The manifest is stored under the `extensionManifest` key in the [OME-Zarr envelope](#ome-zarr-envelope).
+Any JSON file that makes use of extension-defined custom types MUST declare an extension manifest, which MUST list every extension used within the file. The manifest is stored under the `extension_manifest` key in the [OME-Zarr envelope](#ome-zarr-envelope).
 
 The extension manifest has several purposes, all stemming from the intention of making extensions “manageable”. Notably, it is intended to:
 
@@ -1436,7 +1439,7 @@ The step does not depend on a previous step, so it is the first step of the loca
 {
     "ome": {
         "version": "0.x",
-        "extensionManifest": [
+        "extension_manifest": [
             {
                 "id": "https://ngff.example.org/omero",
                 "version": "0.3",
@@ -1561,7 +1564,7 @@ classes:
                 required: true
 ```
 
-#### A custom `coordinateTransformation`
+#### A custom coordinate transformation type
 
 In this example, a `https://ngff.example.com/transforms` extension defines a custom type of coordinate transformation that uses the “thin plate spline” technique.
 
@@ -1569,7 +1572,7 @@ In this example, a `https://ngff.example.com/transforms` extension defines a cus
 {
     "ome": {
         "version": "0.x",
-        "extensionManifest": [
+        "extension_manifest": [
             {
                 "id": "https://ngff.example.com/transforms",
                 "version": "0.1",
@@ -1591,7 +1594,7 @@ In this example, a `https://ngff.example.com/transforms` extension defines a cus
             "traits": [
                 {
                     "type": "scene",
-                    "coordinateSystems": [
+                    "coordinate_systems": [
                         {
                             "type": "coordinate_system",
                             "id": "000002",
@@ -1611,12 +1614,12 @@ In this example, a `https://ngff.example.com/transforms` extension defines a cus
                             ]
                         }
                     ],
-                    "coordinateTransformations": [
+                    "coordinate_transformations": [
                         {
                             "type": "https://ngff.example.com/transforms#thin_plate_spline",
                             "input": {"steps": [{"type": "id", "id": "000002"}]},
                             "output": {"steps": [{"type": "id", "id": "000003"}]},
-                            "controlPoints": {
+                            "control_points": {
                                 "ref": {"steps": [{"type": "zarr", "path": "./tps/control_points"}]}
                             },
                             "regularization": 0.01
@@ -1637,7 +1640,7 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
 {
     "ome": {
         "version": "0.x",
-        "extensionManifest": [
+        "extension_manifest": [
             {
                 "id": "https://viewer-a.example.com/settings",
                 "version": "0.1",
@@ -1684,7 +1687,7 @@ In this example, two OME-Zarr viewers, “Viewer A” and “Viewer B” each ha
                         {
                             "type": "https://viewer-b.example.org/rendering#display",
                             "colormap": "blue",
-                            "contrastLimits": [110, 3800],
+                            "contrast_limits": [110, 3800],
                             "gamma": 1.0,
                             "blending": "additive"
                         }
@@ -1830,14 +1833,14 @@ The following table recapitulates the currently defined built-in types along wit
 | `identity` | Coordinate Transformation | Core type | RFC-5 |
 | `scale` | Coordinate Transformation | Core type | RFC-5 |
 | `translation` | Coordinate Transformation | Core type | RFC-5 |
-| `mapAxis` | Coordinate Transformation | Recommended type | RFC-5 |
+| `map_axis` | Coordinate Transformation | Recommended type | RFC-5 |
 | `affine` | Coordinate Transformation | Recommended type | RFC-5 |
 | `rotation` | Coordinate Transformation | Recommended type | RFC-5 |
 | `sequence` | Coordinate Transformation | Optional | RFC-5 |
 | `displacements` | Coordinate Transformation | Optional | RFC-5 |
 | `coordinates` | Coordinate Transformation | Optional | RFC-5 |
 | `bijection` | Coordinate Transformation | Optional | RFC-5 |
-| `byDimension` | Coordinate Transformation | Optional | RFC-5 |
+| `by_dimension` | Coordinate Transformation | Optional | RFC-5 |
 
 Any future RFC that defines its own types MUST explicitly state for each type whether it is intended that implementations MUST support it (categorizing it as a core type), SHOULD support it (categorizing it as a recommended type), or MAY support it (categorizing it as an optional type). A type defined without such an explicit statement is inferred to be an optional type.
 
@@ -2005,7 +2008,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
           "ref": {"steps": [{"type": "zarr", "path": "./s0"}]}
         }
       ],
-      "coordinateSystems": [
+      "coordinate_systems": [
         {
           "type": "coordinate_system",
           "id": "000002",
@@ -2034,13 +2037,13 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
         },
         {
           "ref": {"steps": [{"type": "zarr", "path": "./s1"}]},
-          "downsamplingTransformations": [
+          "downsampling_transformations": [
             {"type": "scale", "scale": [1, 2, 2]},
             {"type": "translation", "translation": [0, 0.5, 0.5]}
           ]
         }
       ],
-      "coordinateSystems": [
+      "coordinate_systems": [
         {
           "type": "coordinate_system",
           "id": "000002",
@@ -2048,7 +2051,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
           "axes": [...]
         }
       ],
-      "coordinateTransformations": [
+      "coordinate_transformations": [
         {
           "type": "scale",
           "scale": [0.9, 0.45, 0.45],
@@ -2080,7 +2083,7 @@ https://github.com/normanrz/ngff-rfc8-collection-examples/.
                 "traits": [
                     {
                         "type": "example-viewer.org/ngff/settings",
-                        "isDisabled": true
+                        "is_disabled": true
                     },
                     {
                     ... // arbitrary user-defined metadata
@@ -2169,7 +2172,7 @@ The locators of a nested multiscale resolve relative to the metadata document th
                     "ref": {"steps": [{"type": "zarr", "path": "./raw/0"}]}
                   }
                 ],
-                "coordinateTransformations": [
+                "coordinate_transformations": [
                   {
                     "type": "scale",
                     "scale": [1, 1, 1],
@@ -2177,7 +2180,7 @@ The locators of a nested multiscale resolve relative to the metadata document th
                     "output": {"steps": [{"type": "id", "id": "000003"}]}
                   }
                 ],
-                "coordinateSystems": [
+                "coordinate_systems": [
                   {
                     "type": "coordinate_system",
                     "id": "000003",
@@ -2292,6 +2295,25 @@ Unlike a `collection`, a `multiscale` node is a leaf node: its `data` field cont
 A node type for images that only contain a single resolution level is deferred to a sub-RFC.
 
 These changes are breaking changes to the core of the OME-Zarr specification.
+
+### Open question: ID shorthand for locators
+
+A same-document reference currently needs a full locator object, e.g. `{"steps": [{"type": "id", "id": "000002"}]}`.
+It has been proposed ([ome/ngff-rfc8-revisions#82](https://github.com/ome/ngff-rfc8-revisions/pull/82)) to also allow a plain ID string such as `"000002"` in any locator field, as a shorthand for a locator with a single `id` step.
+
+Arguments for the shorthand:
+
+- Simple cases, which make up most of the data, stay short and readable for humans.
+- Zarr uses a similar pattern for codecs (`"bytes"` vs. `{"name": "bytes"}`), which implementations normalize during (de)serialization.
+
+Arguments against the shorthand:
+
+- Every locator field gets two forms, which adds branches to parsers (e.g. `def get_location() -> str | Locator`), choices for writers, and "if it is a string … if it is an object …" prose throughout the specification.
+- RFC-5 had a similar shorthand for coordinate transformation inputs and outputs and removed it because of the resulting inconsistencies.
+- Syntactic sugar at the serialization level makes it harder to model OME-Zarr in schema languages such as LinkML ([ome/ngff#510](https://github.com/ome/ngff/issues/510)).
+- The shorthand only helps people who write metadata by hand. Many users read `zarr.json` with a plain JSON parser and ad-hoc code instead of an OME-Zarr library; for them, both forms leak into their code.
+- Implementations that do not normalize the shorthand away get union types such as `str | Locator` in their APIs, which is awkward in statically typed languages.
+- Generic libraries cannot normalize locator fields of extensions they do not know, so code that handles those extensions always sees both forms. If the shorthand is adopted, extensions should be able to opt their locator fields out of it.
 
 <!--
 * What are the costs of implementing this proposal?
@@ -2847,6 +2869,7 @@ Future additions include:
 
 - Additional node types, such as tables, meshes
 - Additional locator step types, such as S3 URLs or files within zip archives
+- Additional locator step types that locate objects within a metadata document by their position rather than by ID, e.g. based on [JSON Pointer](https://datatracker.ietf.org/doc/html/rfc6901) or [JSONPath](https://datatracker.ietf.org/doc/html/rfc9535)
 - A `source` trait on any node ("derived from"), and a node type for data that is not OME-Zarr (a path, possibly into an archive, and the data's own coordinate systems), so derived images can name what they came from across the format boundary (user stories 3, 9, 11)
 - Traits stating the extent of a node per resolution level and whether absent chunks are unwritten or fill, so sparse and sub-region images render correctly (user story 11)
 - A rule that a node's `id` is the identifier a provenance record (such as the `provenance:` Zarr convention) uses for it, so that process history and node relationships can be joined (user story 11)
@@ -3160,6 +3183,7 @@ that should be explored.
 | 2026-10-19 | [Comment 2](./comments/2/index.md) (B. Best) | [ome/ngff#627](https://github.com/ome/ngff/pull/627) |
 | 2026-11-01 | [Comment 3](./comments/3/index.md) (C. Bevilacqua) | [ome/ngff#647](https://github.com/ome/ngff/pull/647) |
 | 2026-11-17 | Revised in response to the first round of comments ([v2](./versions/v2-2026-11/index.md)) | [ome/ngff#667](https://github.com/ome/ngff/pull/667) |
+| TBD | Adopted the snake_case naming rules of RFC-15 | TBD |
 
 ### Changes from v0 to v1
 
@@ -3194,3 +3218,12 @@ v2 also:
 - Adds rules for path resolution, including cycle detection.
 - Adds user story 11 (training crops), new prior art and abandoned ideas, and future work on extensibility.
 - Adds Damien Goutte-Gattat, Draga Doncila Pop and Juan Nunez-Iglesias as co-authors.
+
+### Changes after v2
+
+- Adopts the snake_case naming rules of [RFC-15](../15/index.md) instead of deferring snake_case to a sub-RFC.
+  Renamed keys: `coordinateSystems` → `coordinate_systems`, `coordinateTransformations` → `coordinate_transformations`,
+  `downsamplingTransformations` → `downsampling_transformations`, `extensionManifest` → `extension_manifest`.
+  Renamed coordinate transformation types in the type tier table: `mapAxis` → `map_axis`, `byDimension` → `by_dimension`.
+- Keys of the custom types in the extension examples are snake_case as well (`image_id`, `control_points`, `contrast_limits`, `is_disabled`), following the recommendation for extensions.
+  Prior-art examples from other tools keep their original spelling.
