@@ -201,22 +201,204 @@ illustrating individual aspects of the proposal, e.g.:
 More complete examples showing how these components can be combined to support
 the use cases described in the Background are provided later in the document.
 
+(rfcs:rfc8:glossary)=
 (rfcs:rfc8:terminology)=
-### Terminology
+### Glossary
 
-This RFC uses the following terms:
+This RFC uses the following terms.
+The glossary is non-normative; the linked sections define the rules for each term.
 
-- **Object**: a JSON object, i.e. an unordered set of key-value pairs (also called a dictionary or map).
-- **Field**: a key-value pair of an object. The field name is the key; the field value is the value.
-- **Interface**: a role an object plays in the document, plus the fields that every object in that role has.
-  A field is typed by an interface and accepts any object that conforms to it.
-  Examples are `Node`, `Trait`, `Axis`, `Coordinate Transformation`, `Locator` and `Locator Step`.
-- **Type**: one concrete variant of an interface, named by the value of its `type` field
-  (elsewhere also called a type discriminator or internal type tag).
-  The type decides which further fields exist and what they mean.
-  For example, `collection` and `multiscale` are types of `Node`, `space` is a type of `Axis` and `affine` is a type of `Coordinate Transformation` and `zarr` is a type of `Locator Step`.
-- **Extension point**: an interface whose `type` field is open, so that extensions can add custom types (see [Extension points](#extension-points)).
-  Readers that do not know a custom type still know the fields that the interface defines.
+<dl>
+<dt>Object</dt>
+<dd>
+
+A JSON object, i.e. an unordered set of key-value pairs (also called a dictionary or map).
+
+</dd>
+<dt>Field</dt>
+<dd>
+
+A key-value pair of an object. The field name is the key; the field value is the value.
+
+</dd>
+<dt>Interface</dt>
+<dd>
+
+A role an object plays in the document, plus the fields that every object in that role has.
+A field is typed by an interface and accepts any object that conforms to it.
+Examples are <code>Node</code>, <code>Trait</code>, <code>Axis</code>, <code>Coordinate Transformation</code>, <code>Locator</code> and <code>Locator Step</code>.
+
+</dd>
+<dt>Type</dt>
+<dd>
+
+One concrete variant of an interface, named by the value of its <code>type</code> field
+(elsewhere also called a type discriminator or internal type tag).
+The type decides which further fields exist and what they mean.
+For example, <code>collection</code> and <code>multiscale</code> are types of <code>Node</code>, <code>space</code> is a type of <code>Axis</code>, <code>affine</code> is a type of <code>Coordinate Transformation</code> and <code>zarr</code> is a type of <code>Locator Step</code>.
+
+</dd>
+<dt>Metadata document</dt>
+<dd>
+
+A JSON document that holds OME-Zarr metadata under its <code>ome</code> key: either the <code>zarr.json</code> of a Zarr group or a standalone <code>.json</code> file.
+See <a href="#rfcs-rfc8-metadata-storage">Metadata storage</a>.
+
+</dd>
+<dt>OME-Zarr envelope</dt>
+<dd>
+
+The object stored under the <code>ome</code> key of a metadata document.
+It holds the document-level fields <code>version</code>, <code>extension_manifest</code> and <code>traits</code>, and one node in its <code>content</code> field.
+See <a href="#rfcs-rfc8-ome-zarr-envelope">OME-Zarr envelope</a>.
+
+</dd>
+<dt>Content node</dt>
+<dd>
+
+The node stored in the <code>content</code> field of an OME-Zarr envelope. It is always a node definition.
+
+</dd>
+<dt>Declaration</dt>
+<dd>
+
+The one place where a referenceable object, such as a node or a coordinate system, is defined with its <code>type</code>, <code>id</code> and other fields.
+See <a href="#rfcs-rfc8-declaration-interface"><code>Declaration</code> interface</a>.
+
+</dd>
+<dt>ID</dt>
+<dd>
+
+The value of the <code>id</code> field of a declaration. It identifies the object within its metadata document and is meant to stay stable when the object is renamed or moved.
+See <a href="#rfcs-rfc8-ids">IDs</a>.
+
+</dd>
+<dt>Node</dt>
+<dd>
+
+An object that represents an image, a group of images or other data, and that can be nested in a collection or located from another document.
+This RFC defines two node types: <code>collection</code> and <code>multiscale</code>.
+See <a href="#rfcs-rfc8-abstract-structure-node"><code>Node</code> interface</a>.
+
+</dd>
+<dt>Collection</dt>
+<dd>
+
+A node of type <code>collection</code>. It groups other nodes in its <code>nodes</code> field. Collections can be nested.
+See <a href="#rfcs-rfc8-collection-node"><code>collection</code> Node type</a>.
+
+</dd>
+<dt>Multiscale</dt>
+<dd>
+
+A node of type <code>multiscale</code>. It represents a multiscale image and stores its resolution levels as multiscale array objects in its <code>data</code> field.
+See <a href="#rfcs-rfc8-multiscale-node"><code>multiscale</code> Node type</a>.
+
+</dd>
+<dt>Multiscale array object</dt>
+<dd>
+
+One resolution level of a multiscale, stored in its <code>data</code> field. It locates a Zarr array and is not a node.
+See <a href="#rfcs-rfc8-array-node">Multiscale Array (resolution level)</a>.
+
+</dd>
+<dt>Node definition</dt>
+<dd>
+
+A node that stores the node itself, i.e. the fields of the <code>Node</code> interface and the body fields of its node type.
+See <a href="#rfcs-rfc8-node-references">Node definitions and node references</a>.
+
+</dd>
+<dt>Node reference</dt>
+<dd>
+
+A node that points to a node defined elsewhere, using a locator in its <code>ref</code> field. It has none of the body fields of its node type.
+See <a href="#rfcs-rfc8-node-references">Node definitions and node references</a>.
+
+</dd>
+<dt>Locator</dt>
+<dd>
+
+An object whose <code>steps</code> field holds an ordered list of locator steps. It locates a referenceable object in the same or another metadata document, e.g. a node, a coordinate system or a Zarr array.
+A field whose value is a locator is called a locator field.
+See <a href="#rfcs-rfc8-locator-interface"><code>Locator</code> interface</a>.
+
+</dd>
+<dt>Locator step</dt>
+<dd>
+
+One element of a locator's <code>steps</code>. Each step resolves relative to the result of the previous one, e.g. a <code>zarr</code> step opens a Zarr node and an <code>id</code> step selects a declaration by its ID.
+See <a href="#rfcs-rfc8-locator-step-interface"><code>Locator Step</code> interface</a>.
+
+</dd>
+<dt>Trait</dt>
+<dd>
+
+A typed object in the <code>traits</code> field of a node or of the OME-Zarr envelope.
+The node type defines the structure of a node; traits define its function, e.g. that a collection is a plate or a scene.
+A node can carry any number of traits.
+See <a href="#rfcs-rfc8-abstract-structure-traits"><code>Trait</code> interface</a>.
+
+</dd>
+<dt>Coordinate system</dt>
+<dd>
+
+A declaration of type <code>coordinate_system</code> that names a set of axes, as defined in RFC-5.
+See <a href="#rfcs-rfc8-coordinate-system"><code>coordinate_system</code> Declaration type</a>.
+
+</dd>
+<dt>Scene</dt>
+<dd>
+
+The built-in <code>scene</code> trait. It holds coordinate systems and transformations, e.g. those that relate the nodes of a collection to each other.
+It can be used on a collection or in the OME-Zarr envelope.
+See <a href="#rfcs-rfc8-scene-trait"><code>scene</code> Trait type</a>.
+
+</dd>
+<dt>Extension</dt>
+<dd>
+
+A set of custom types defined outside this specification and identified by a unique ID, preferably a URI.
+See <a href="#rfcs-rfc8-extensions">Extensions</a>.
+
+</dd>
+<dt>Extension point</dt>
+<dd>
+
+A <code>type</code> field whose allowed values extensions can extend with custom types, e.g. the <code>type</code> of a node or a trait.
+Readers that do not know a custom type still know the fields that the interface of the object defines.
+See <a href="#rfcs-rfc8-extension-points">Extension points</a>.
+
+</dd>
+<dt>Extension manifest</dt>
+<dd>
+
+The list of extensions used in a metadata document, stored in the <code>extension_manifest</code> field of the OME-Zarr envelope.
+See <a href="#rfcs-rfc8-extension-manifest">Extension manifest</a>.
+
+</dd>
+<dt>Built-in type</dt>
+<dd>
+
+A type defined by the OME-Zarr specification and identified by a keyword, e.g. <code>multiscale</code>.
+See <a href="#rfcs-rfc8-type-tiers">Type tiers</a>.
+
+</dd>
+<dt>Custom type</dt>
+<dd>
+
+A type defined by an extension and identified by a name built from the extension's ID and a local name, e.g. <code>https://example.org/my-ngff-extension#non_linear_transform</code>.
+See <a href="#rfcs-rfc8-extension-identifiers">how custom types are named</a>.
+
+</dd>
+<dt>Type tier</dt>
+<dd>
+
+How strongly implementations are expected to support a built-in type: core types are required, recommended types are recommended and optional types are optional. Custom types start as optional.
+See <a href="#rfcs-rfc8-type-tiers">Type tiers</a>.
+
+</dd>
+</dl>
 
 Interfaces can build on each other.
 For example, nodes and coordinate systems both conform to the [`Declaration` interface](#declaration-interface) (`type` and `id`),
@@ -550,7 +732,7 @@ The `name` and `traits` of a node reference apply in the context of the referenc
 This allows a collection to add information to a node that is only valid within the collection, e.g. rendering settings or relationships to other nodes of the collection, without modifying the referenced node.
 
 - When the referenced node is read through the node reference, i.e. from the referencing collection, its traits are the traits of the referenced node merged with the traits of the node reference.
-  If both carry traits of the same `type`, the traits of the node reference replace the traits of the referenced node with that `type`.
+  If both carry a trait of the same `type`, the trait of the node reference replaces the trait of the referenced node.
   Traits are replaced as a whole; their fields are not merged.
 - The same rule applies to `name`: if the node reference has a `name`, it replaces the `name` of the referenced node in the context of the collection.
   Otherwise, the `name` of the referenced node applies.
@@ -622,6 +804,12 @@ The node type and the traits of a node have separate roles.
 The node type defines the structure of a node: which fields it has and how readers traverse it and resolve its children.
 Traits define the function of a node: what the data represents and how it relates to other nodes, e.g. that a collection is a plate, a well or a scene, or that an image contains labels.
 A node may carry any number of traits, so independent aspects can be combined on the same node without defining a new node type for each combination.
+
+A `traits` array MUST NOT contain more than one trait of the same `type`.
+This applies to every `traits` field, i.e. those of node definitions, node references and the [OME-Zarr envelope](#ome-zarr-envelope).
+Implementations MUST report an error if a `traits` array contains several traits of the same `type`.
+A trait type that needs to hold several values, e.g. one entry per acquisition of a plate, holds them in a list inside a single trait.
+This keeps the trait of a given `type` on a node unambiguous, including when a [node reference](#rfcs:rfc8:node-references-context) replaces it.
 
 (rfcs:rfc8:abstract-structure-traits-schema)=
 ##### Schema
@@ -725,6 +913,7 @@ next to the multiscale but outside of its node definition:
 A collection that references this multiscale does not see the `scene` trait as a trait of the multiscale,
 but it can locate the `atlas` coordinate system with `{"steps": [{"type": "zarr", "path": "./brain"}, {"type": "id", "id": "000004"}]}`.
 
+(rfcs:rfc8:metadata-storage)=
 #### Metadata storage
 
 Each metadata document stores one node definition as its content node, in the `content` field of its [OME-Zarr envelope](#ome-zarr-envelope).
@@ -1177,6 +1366,7 @@ Each `input` and `output` is a [locator](#locator-interface) that references a d
 }
 ```
 
+(rfcs:rfc8:coordinate-system)=
 ##### `coordinate_system` Declaration type
 
 A coordinate system is a single type that conforms to the [`Declaration` interface](#declaration-interface).
@@ -1276,6 +1466,7 @@ The downsampling transformations of a multiscale array object are equivalent to 
 Array coordinate systems are implicit and have no ID, so this transformation cannot be written down as a [`Coordinate Transformation`](#coordinate-transformation-interface) with `input` and `output` locators.
 It only defines how the resolution levels of a multiscale relate to each other.
 
+(rfcs:rfc8:scene-trait)=
 ##### `scene` Trait type
 
 The `scene` trait MUST be an object with the following fields:
@@ -1291,6 +1482,7 @@ The `scene` trait may also be used in the [`traits`](#rfcs:rfc8:ome-zarr-envelop
 The `scene` trait allows to clearly distinguish between the spatial information pertaining to an individual multiscale image (which is stored in the `coordinate_systems` and `coordinate_transformations` fields of the multiscale node)
 and the spatial information pertaining to the collection of images (which is stored in the `scene` trait of the collection).
 
+(rfcs:rfc8:extensions)=
 ## Extensions
 
 This section describes an extensibility mechanism by which anyone can unilaterally extend the OME-Zarr specification and store, under the `ome` attribute of a `zarr.json` file (or any standalone JSON file), additional metadata that were not envisioned by the specification, all the while maintaining interoperability with OME-Zarr applications.
@@ -1361,6 +1553,7 @@ A somewhat special case is the case of [trait](#trait-interface) types. Several 
 
 It should be noted that, technically, traits are not, in fact, special at all. A custom type of trait works exactly like a custom type of node or a custom type of coordinate transformations. The difference lies solely in that traits are specifically intended to add arbitrary metadata to any trait-accepting object, whereas other custom types are rather intended to provide custom behaviours at well-defined points of the specification.
 
+(rfcs:rfc8:custom-type-names)=
 #### Custom type names
 
 While specification-defined types are identified by short, ad-hoc keywords (e.g. `collection`, `multiscale`, etc.), custom types are identified by a name made by concatenating:
@@ -1389,6 +1582,7 @@ Conversely, given a custom type, finding its defining extension only requires ex
 
 Implementations can rely on that link to allow exploring extension data, even without explicit support for the extensions that are being used.
 
+(rfcs:rfc8:extension-points)=
 #### Extension points
 
 Custom types can be used in lieu of existing types defined by the specification, at defined extension points.
@@ -1418,6 +1612,7 @@ When an implementation encounters an object whose `type` is a custom type it doe
 
 The [`important` flag](#the-important-flag) can additionally require a warning.
 
+(rfcs:rfc8:extension-manifest)=
 #### Extension manifest
 
 Any JSON file that makes use of extension-defined custom types MUST declare an extension manifest, which MUST list every extension used within the file. The manifest is stored under the `extension_manifest` key in the [OME-Zarr envelope](#ome-zarr-envelope).
@@ -1573,10 +1768,12 @@ The JSON-Schema for that extension could be:
 A LinkML schema for the same extension, if one were provided, could be:
 
 ```yaml
-id: https://ngff.example.org/omero#
+id: https://ngff.example.org/omero-extension-linkml-schema
 name: OMERO connector extension for OME-Zarr
 prefixes:
     linkml: https://w3id.org/linkml/
+    omero: https://ngff.example.org/omero#
+default_prefix: omero
 imports:
     - linkml:types
 default_range: string
@@ -1848,6 +2045,7 @@ Extension designers should be mindful of using that flag sparingly, even if they
 
 We suggest that extension developers ask themselves a question along the lines of “is there a risk of catastrophically misinterpreting the data if the OME-Zarr application does not specifically know about this extension?” before setting the `important` flag.
 
+(rfcs:rfc8:type-tiers)=
 ## Type tiers
 
 All object types that may be found in an OME-Zarr JSON file ultimately belong to one of two categories: **built-in types**, which are defined by the OME-Zarr specification, and **custom types**, which are [defined by extensions](#extension-defined-types).
@@ -2970,9 +3168,7 @@ We welcome the feedback of the community on those questions surrounding the `imp
 
 #### Improving traits
 
-In particular:
-
-**(A) Limiting where specific traits can be used?** In the current proposal, any custom trait can be used on any node (and more generally on any object that has a `traits` field). We may consider a system (to be designed) allowing to express formal constraints about which trait can be used on which object.
+**Limiting where specific traits can be used?** In the current proposal, any custom trait can be used on any node (and more generally on any object that has a `traits` field). We may consider a system (to be designed) allowing to express formal constraints about which trait can be used on which object.
 
 However, such a system would run into the fundamental problem that both the list of trait types and the list of objects that can accept traits are open-ended. New traits and new trait-accepting objects can be introduced at any time by new extensions. Therefore, any constraint like “this trait can only be used on the following types of nodes” would mean (if expressed in a formal, enforceable manner) that the trait would be unusable on any new node type defined by an extension that was created later than the trait, until the trait itself is updated (maybe through a new version of the extension that defines it) to explicitly amend the constraint. In effect, this would drastically reduce the _composability_ of extensions, which we see as a key aspect of the entire “trait” concept.
 
@@ -2981,51 +3177,7 @@ So at the time being, we are favouring _informal guidance_ over _formal constrai
 - they don’t explicitly support the extension (and therefore don’t know about the trait), so they will simply ignore-but-preserve the misplaced trait (as for any other unsupported trait);
 - they do explicitly support the extension, in which case they will know on which type of objects to look for it, and may simply ignore-but-preserve it whenever it is found at an unexpected place.
 
-**(B) Mandating that only one trait of any type can be used in any object.** In the current proposal, there is nothing preventing a trait-accepting object from carrying several traits of the same type.
-
-While it may make sense for some traits to be used more than once, for some other traits this can result in undefined behaviours, unless the documentation of a trait explicitly states what an implementation should do upon encountering the trait more than once on any object (e.g. only use the first occuring trait? the last occuring one? somehow “merge” the contents of all instances into one, according to some trait-specific merge algorithm?).
-
-We may close that loophole in a future revision of this RFC by explicitly mandating that the `traits` array of any trait-accepting object MUST NOT contain more than one trait with any given `type`.
-
-With such a constraint, if it makes sense for the data contained in a trait to be present multiple times on the same object, then it would be the responsibility of the trait itself to accomodate multiple values of its own data, so that one instance of the trait can contain all the data items, rather than having several instances each containing one data item. That is, something like this:
-
-```jsonc
-{
-  "traits": [
-    {
-      "type": "https://example.org/my-ngff-extension#my_custom_trait",
-      "my_data_items": [
-        { /* trait-specific data item 1 */ },
-        { /* trait-specific data item 2 */ },
-        { /* ... */ }
-      ]
-    }
-  ]
-}
-```
-
-instead of
-
-```jsonc
-{
-  "traits": [
-    {
-      "type": "https://example.org/my-ngff-extension#my_custom_trait",
-      "my_data_item": { /* trait-specific data item 1 */ }
-    },
-    {
-      "type": "https://example.org/my-ngff-extension#my_custom_trait",
-      "my_data_item": { /* trait-specific data item 2 */ }
-    },
-    {
-      "type": "https://example.org/my-ngff-extension#my_custom_trait",
-      "my_data_item": { /* ... */ }
-    }
-  ]
-}
-```
-
-which would be explicitly forbidden (no more than one `https://example.org/my-ngff-extension#my_custom_trait` in any `traits` array).
+See the [corresponding discussion on GitHub](https://github.com/ome/ngff-rfc8-revisions/issues/80).
 
 #### Defining an extension management strategy.
 
@@ -3300,3 +3452,5 @@ v2 also:
   Renamed coordinate transformation types in the type tier table: `mapAxis` → `map_axis`, `byDimension` → `by_dimension`.
 - Keys of the custom types in the extension examples are snake_case as well (`image_id`, `control_points`, `contrast_limits`, `is_disabled`), following the recommendation for extensions.
   Prior-art examples from other tools keep their original spelling.
+- A `traits` array MUST NOT contain more than one trait of the same `type`, so that a trait of a node reference replaces exactly one trait of the referenced node.
+- Replaces the Terminology section with a non-normative Glossary that defines the terms of this RFC and links to the sections that specify them.
