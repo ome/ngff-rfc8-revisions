@@ -628,8 +628,8 @@ Additional fields, traits and child nodes of an object are defined on its declar
 Everywhere else, the object is referenced with a [locator](#locator-interface).
 A node that is defined elsewhere, e.g. in another metadata document, is included in a collection with a [node reference](#node-definitions-and-node-references) instead.
 A node reference is itself a declaration of an entry in the collection, whose `ref` field holds a locator pointing to the referenced node.
-Declarations are objects with both a `type` and an `id` field, and locators are objects with a `steps` field and no `id` field, so that a declaration can always be distinguished from a reference.
-Locator steps and the entries of an [extension manifest](#extension-manifest) are not declarations, even though `id` steps and manifest entries have an `id` field.
+An object is a declaration if the field that holds it requires an object that conforms to the `Declaration` interface, e.g. a node in `content` or `nodes`, or a coordinate system in `coordinate_systems`.
+Locators have a `steps` field and no `id` field, so a declaration can always be distinguished from a locator.
 
 The `type` field of the `Declaration` interface is not itself an extension point.
 Whether it is open depends on the interface that builds on `Declaration`: the `type` field of a [`Node`](#node-interface) is an extension point, while the `type` field of a [`coordinate_system`](#coordinate_system-declaration-type) is not.
