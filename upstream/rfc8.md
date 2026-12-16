@@ -2526,8 +2526,6 @@ Arguments for the object form:
 - A field described as holding a locator, whose value is an array, is likely to confuse readers.
 - A field that takes several locators would hold an array of arrays of steps, which is harder to read than an array of locator objects.
 - Objects can be extended with further fields later, while arrays cannot. Extensions to locators may instead be expressed as new step types or as types that wrap a locator.
-- Generic implementations can find the locators in an extension they do not understand by looking for objects with a `steps` field. A more explicit marker, similar to JSON Schema's `{"$ref": ...}`, would make this more robust.
-- Renaming the containing field (e.g. to `ref_steps`) does not apply in general, because locators appear in fields with different names, such as `ref`, `input` and `output`.
 
 The [ID shorthand](#open-question-id-shorthand-for-locators) would make the simplest case short in either form.
 
