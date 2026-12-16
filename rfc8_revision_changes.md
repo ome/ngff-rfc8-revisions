@@ -423,12 +423,12 @@ Renamed in the RFC-8 text and examples:
 
 | Before | After |
 |---|---|
-| `coordinate_systems` | `coordinate_systems` |
-| `coordinate_transformations` | `coordinate_transformations` |
-| `downsampling_transformations` | `downsampling_transformations` |
-| `extension_manifest` | `extension_manifest` |
-| `map_axis` (transformation type) | `map_axis` |
-| `by_dimension` (transformation type) | `by_dimension` |
+| `coordinateSystems` | `coordinate_systems` |
+| `coordinateTransformations` | `coordinate_transformations` |
+| `downsamplingTransformations` | `downsampling_transformations` |
+| `extensionManifest` | `extension_manifest` |
+| `mapAxis` (transformation type) | `map_axis` |
+| `byDimension` (transformation type) | `by_dimension` |
 
 Keys in the extension examples (`image_id`, `control_points`, `contrast_limits`, `is_disabled`) are snake_case as well. Prior-art examples from other tools (Neuroglancer, WEBKNOSSOS, OMERO) keep their original spelling.
 
