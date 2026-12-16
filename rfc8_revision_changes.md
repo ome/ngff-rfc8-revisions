@@ -216,10 +216,11 @@ Every type is either **built-in** (defined by the specification, identified by a
 
 | Tier | Requirement | Examples |
 |---|---|---|
-| **Core** built-in types | MUST be supported | node types `collection`, `multiscale`; path types `zarr`, `json`; trait `scene`; `array`; axis types; transformations `identity`, `scale`, `translation` |
-| **Recommended** built-in types | SHOULD be supported | transformations `map_axis`, `affine`, `rotation` |
-| **Optional** types | MAY be supported | transformations `sequence`, `displacements`, `coordinates`, `bijection`, `by_dimension`; all custom types |
+| **Core** built-in types | MUST be supported | node types `collection`, `multiscale`; path types `zarr`, `json`; trait `scene`; `array`; axis types; transformations `identity`, `scale`, `translation`, `sequence` |
+| **Recommended** built-in types | SHOULD be supported | transformations `map_axis`, `affine`, `rotation`, `by_dimension` |
+| **Optional** types | MAY be supported | transformations `displacements`, `coordinates`, `bijection`; all custom types |
 
+- The tiers of the coordinate transformations follow RFC-5: `sequence` is a MUST there (core) and `by_dimension` a SHOULD (recommended). `sequence` is needed for the common scale + translation transformation of a downsampled array.
 - Custom types start as optional. A future RFC may promote a custom type to a recommended type.
 - Every future RFC that defines types MUST state the tier of each type. Types without such a statement are optional.
 
