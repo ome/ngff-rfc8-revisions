@@ -319,7 +319,7 @@ See <a href="#rfcs-rfc8-node-references">Node definitions and node references</a
 <dt>Locator</dt>
 <dd>
 
-An object whose <code>steps</code> field holds an ordered list of locator steps. It locates a referenceable object in the same or another metadata document, e.g. a node, a coordinate system or a Zarr array.
+An object whose <code>steps</code> field holds an ordered list of locator steps. It locates a declaration, e.g. a node or a coordinate system, in the same or another metadata document, or a Zarr array.
 A field whose value is a locator is called a locator field.
 See <a href="#rfcs-rfc8-locator-interface"><code>Locator</code> interface</a>.
 
@@ -439,8 +439,8 @@ The building blocks define how objects are represented using locators and declar
 
 This new interface replaces the paths defined in the previous versions of the
 OME-Zarr specification.
-Locators locate any referenceable object in OME-Zarr metadata, whether it is declared in the same metadata document or in another one,
-e.g. [nodes](#node-interface), coordinate systems and the Zarr arrays of [multiscale array objects](#multiscale-array-resolution-level).
+Locators locate declarations, e.g. [nodes](#node-interface) and coordinate systems, in the same metadata document or in another one,
+as well as the Zarr arrays of [multiscale array objects](#multiscale-array-resolution-level).
 A locator is stored in the `ref` field of a node reference or a multiscale array object, or directly as the value of a field that references a declaration, such as the `input` and `output` of a coordinate transformation.
 Locators may also be present in extension-defined traits and types.
 A field whose value is a locator is called a locator field.
@@ -611,7 +611,7 @@ Extension IDs are not subject to these rules (see [Custom type names](#custom-ty
 #### `Declaration` interface
 
 Every object that can be referenced by its ID is declared exactly once.
-Other objects that locators can locate, such as Zarr arrays, are located by path and are not declarations.
+Not everything a locator can locate is a declaration: a Zarr array, for example, is located by path, not by ID.
 A declaration is the place where an object's `id` and its other fields are defined, e.g. an entry in a `nodes` or `coordinate_systems` array.
 
 (rfcs:rfc8:declaration-interface-schema)=
