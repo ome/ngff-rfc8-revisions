@@ -2028,14 +2028,14 @@ The following table recapitulates the currently defined built-in types along wit
 | `identity` | Coordinate Transformation | Core type | RFC-5 |
 | `scale` | Coordinate Transformation | Core type | RFC-5 |
 | `translation` | Coordinate Transformation | Core type | RFC-5 |
+| `sequence` | Coordinate Transformation | Core type | RFC-5 |
 | `map_axis` | Coordinate Transformation | Recommended type | RFC-5 |
 | `affine` | Coordinate Transformation | Recommended type | RFC-5 |
 | `rotation` | Coordinate Transformation | Recommended type | RFC-5 |
-| `sequence` | Coordinate Transformation | Optional | RFC-5 |
+| `by_dimension` | Coordinate Transformation | Recommended type | RFC-5 |
 | `displacements` | Coordinate Transformation | Optional | RFC-5 |
 | `coordinates` | Coordinate Transformation | Optional | RFC-5 |
 | `bijection` | Coordinate Transformation | Optional | RFC-5 |
-| `by_dimension` | Coordinate Transformation | Optional | RFC-5 |
 
 Any future RFC that defines its own types MUST explicitly state for each type whether it is intended that implementations MUST support it (categorizing it as a core type), SHOULD support it (categorizing it as a recommended type), or MAY support it (categorizing it as an optional type). A type defined without such an explicit statement is inferred to be an optional type.
 
@@ -3373,4 +3373,5 @@ v2 also:
 - Keys of the custom types in the extension examples are snake_case as well (`image_id`, `control_points`, `contrast_limits`, `is_disabled`), following the recommendation for extensions.
   Prior-art examples from other tools keep their original spelling.
 - A `traits` array MUST NOT contain more than one trait of the same `type`, so that a trait of a node reference replaces exactly one trait of the referenced node.
+- Moves the `sequence` coordinate transformation to the core tier and `by_dimension` to the recommended tier, matching the MUST and SHOULD requirements of RFC-5.
 - Replaces the Terminology section with a non-normative Glossary that defines the terms of this RFC and links to the sections that specify them.
