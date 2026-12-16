@@ -1389,9 +1389,10 @@ An `Axis` object describes one dimension of a coordinate system, as defined in R
 | Field | Type | Required? | Notes |
 | - | - | - | - |
 | `"name"` | string | yes | Value MUST be the name of the axis, as defined in RFC-5. |
-| `"type"` | string | as defined in RFC-5 | Value MUST be `"array"`, `"space"`, `"time"`, `"channel"`, `"coordinate"` or `"displacement"`, or a custom type defined by an [extension](#extensions). |
+| `"type"` | string | as defined in RFC-5 | Value MUST be `"index"`, `"space"`, `"time"`, `"channel"`, `"coordinate"` or `"displacement"`, or a custom type defined by an [extension](#extensions). |
 
 Further fields, e.g. `unit`, are defined by RFC-5 and depend on the axis type.
+RFC-5 defines these axis types, but calls the `index` axis type `array`; this RFC renames it to `index`.
 
 The `type` field of an `Axis` object is an extension point. For detail on how to extend the `type` field with new values, see [Extensions](#extensions).
 
@@ -2068,7 +2069,7 @@ The following table recapitulates the currently defined built-in types along wit
 | `id` | Locator Step | Core type | This RFC |
 | `scene` | Trait | Core type | This RFC |
 | `coordinate_system` | Declaration | Core type | This RFC |
-| `array` | Axis | Core type | RFC-5 |
+| `index` | Axis | Core type | RFC-5 (as `array`, renamed by this RFC) |
 | `space` | Axis | Core type | RFC-5 |
 | `time` | Axis | Core type | RFC-5 |
 | `channel` | Axis | Core type | RFC-5 |
@@ -3445,7 +3446,6 @@ v2 also:
   The desired characteristics now live in the external Extensibility Manifesto.
 - Aligns multiscale coordinate transformations with the 0.6 specification: one transformation maps the multiscale to its intrinsic coordinate system, and further transformations relate the intrinsic coordinate system to other coordinate systems of the multiscale.
   `data` is ordered from the highest to the lowest resolution, and every resolution level needs a `ref`.
-- Restores the RFC-5 name `array` for the axis type that v2 listed as `index`.
 - Adopts the snake_case naming rules of [RFC-15](../15/index.md) instead of deferring snake_case to a sub-RFC.
   Renamed keys: `coordinateSystems` → `coordinate_systems`, `coordinateTransformations` → `coordinate_transformations`,
   `downsamplingTransformations` → `downsampling_transformations`, `extensionManifest` → `extension_manifest`.
