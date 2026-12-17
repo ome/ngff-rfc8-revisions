@@ -1568,7 +1568,7 @@ For example, if an extension with the ID `https://example.org/my-ngff-extension`
 
 This naming scheme serves two purposes.
 
-(A) It strictly isolates the type(s) defined by one extension from all other types (either spec-defined or defined by another extension), thereby preventing conflicts across extensions (assuming the extension’s ID is globally unique, see [Extension IDs](#extension-ids)).
+(A) It strictly isolates the type(s) defined by one extension from all other types (either spec-defined or defined by another extension), thereby preventing conflicts across extensions (assuming the extension’s ID is unique, which it MUST be within an [extension manifest](#extension-manifest)).
 
 Two extensions with IDs `https://example.org/my-ngff-extension` and `urn:oid:2.999.123` can both define a `foo` node type, both types can be used simultaneously in the same OME-Zarr fileset. They are identified by `https://example.org/my-ngff-extension#foo` and `urn:oid:2.999.123#foo`, respectively, which leaves no room for ambiguity.
 
@@ -1604,13 +1604,13 @@ In the current state of the specification, the available extension points are:
 #### Unsupported custom types
 
 Implementations are not expected to support every custom type they encounter.
-When an implementation encounters an object whose `type` is a custom type it does not support, the following rules apply, unless the extension point states more specific rules (as the [`Trait`](#trait-interface) and [`Locator Step`](#locator-step-interface) interfaces do):
+When an implementation encounters an object whose `type` is a custom type it does not support, the following rules apply.
+Some extension points add more specific rules, e.g. the [`Trait`](#trait-interface) and [`Locator Step`](#locator-step-interface) interfaces.
 
 - The unknown type MUST NOT be treated as an error by itself.
-- The implementation MUST NOT interpret the object beyond the fields that the interface of the extension point defines.
-- Readers SHOULD make the object, including the fields they do not understand, available to client code, and implementations that rewrite a metadata document SHOULD preserve the object unchanged.
-
-The [`important` flag](#the-important-flag) can additionally require a warning.
+- The implementation MUST NOT interpret the object beyond the fields that the interface of the extension point defines, except as described by the extension's schemas (see [Use of schemas](#use-of-schemas)).
+- Readers that provide metadata to client code MUST make the object available to it, including the fields they do not understand.
+- Implementations that rewrite a metadata document MUST preserve the object unchanged.
 
 (rfcs:rfc8:extension-manifest)=
 #### Extension manifest
@@ -1654,6 +1654,8 @@ When using a [JSON Schema](https://json-schema.org), every custom object type de
 When using a [LinkML schema](https://linkml.io/), every custom object type defined by the extension MUST be formally described by a LinkML class definition whose name MUST match the custom type’s local name.
 
 Readers that do not explicitly support an extension MAY use the provided schema(s) to attempt to validate the extension’s data. If they do so, they SHOULD treat any validation error the same way as they would treat any non-compliant data.
+
+Readers that do not explicitly support an extension MAY also use the provided schema(s) to interpret the extension’s data, as far as the schemas allow. For example, if the schema of a custom coordinate transformation defines it as a specialization of `rotation`, a reader MAY treat it as a `rotation`.
 
 Viewers that do not explicitly support an extension MAY use the provided schema(s) to display the extension’s data in a meaningful way, for example by using any provided human-readable labels and descriptions for the objects and fields that make up the extension’s data.
 
