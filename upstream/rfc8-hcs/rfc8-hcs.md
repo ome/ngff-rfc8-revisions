@@ -27,7 +27,7 @@ authors:
     date: "2026-11-30"
   - name: Wouter-Michiel Vierdag
     github: melonora
-    affiliation: TODO
+    affiliation: Cellonautica Inc
     role: Co-author
     date: "2026-11-30"
   - name: Max Hess
