@@ -221,7 +221,7 @@ Every type is either **built-in** (defined by the specification, identified by a
 | **Optional** types | MAY be supported | transformations `displacements`, `coordinates`, `bijection`; all custom types |
 
 - The tiers of the coordinate transformations follow RFC-5: `sequence` is a MUST there (core) and `by_dimension` a SHOULD (recommended). `sequence` is needed for the common scale + translation transformation of a downsampled array.
-- Custom types start as optional. A future RFC may promote a custom type to a recommended type.
+- Custom types start as optional. A future RFC may promote an extension, whose custom types then become recommended (or, exceptionally, core) types.
 - Every future RFC that defines types MUST state the tier of each type. Types without such a statement are optional.
 
 ---
@@ -322,11 +322,10 @@ The revision discussions favoured always referencing multiscales by path (one so
 
 - The 0.6 `multiscales` array is replaced by a single multiscale per node.
 - **`coordinate_systems`** sit directly on the multiscale node, each with `"type": "coordinate_system"` and an `id`.
-- **`data`** replaces 0.6 `datasets` and the round-1 singlescale child nodes. It lists **multiscale array** objects, one per resolution level, each with an optional `name` and a path object; they have no `type` field. Array objects are not declarations and have no `id`.
-- **`coordinate_transformations`** on the multiscale map the highest-resolution array into a coordinate system:
-  - `input` MUST reference the enclosing multiscale (type `multiscale`), standing for its highest-resolution array.
-  - `output` MUST reference a coordinate system in the multiscale's `coordinate_systems`, and all transformations MUST have the same `output`.
-  - Both SHOULD use the short (string) form.
+- **`data`** replaces 0.6 `datasets` and the round-1 singlescale child nodes. It lists **multiscale array** objects, one per resolution level, ordered from the highest to the lowest resolution, each with an optional `name` and a required locator to its Zarr array; they have no `type` field. Array objects are not declarations and have no `id`.
+- **`coordinate_transformations`** on the multiscale follow the 0.6 model:
+  - Exactly one transformation has an `input` that locates the enclosing multiscale, standing for its highest-resolution array. Its `output` is the multiscale's _intrinsic_ coordinate system, one of its `coordinate_systems`.
+  - Further transformations MAY relate the intrinsic coordinate system to other coordinate systems of the multiscale.
 - Every array other than the highest-resolution one MUST have **`downsampling_transformations`**: exactly one `scale`, optionally followed by one `translation`, from this array to the highest-resolution array. They have no `input` or `output` fields; these are implicit. They can be cast into a regular coordinate transformation (a `scale`, or a `sequence` of `scale` and `translation`).
 - The multiscale MAY carry `traits`.
 
