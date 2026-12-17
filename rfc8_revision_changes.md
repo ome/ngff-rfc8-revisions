@@ -216,11 +216,12 @@ Every type is either **built-in** (defined by the specification, identified by a
 
 | Tier | Requirement | Examples |
 |---|---|---|
-| **Core** built-in types | MUST be supported | node types `collection`, `multiscale`; path types `zarr`, `json`; trait `scene`; `array`; axis types; transformations `identity`, `scale`, `translation` |
-| **Recommended** built-in types | SHOULD be supported | transformations `map_axis`, `affine`, `rotation` |
-| **Optional** types | MAY be supported | transformations `sequence`, `displacements`, `coordinates`, `bijection`, `by_dimension`; all custom types |
+| **Core** built-in types | MUST be supported | node types `collection`, `multiscale`; path types `zarr`, `json`; trait `scene`; `array`; axis types; transformations `identity`, `scale`, `translation`, `sequence` |
+| **Recommended** built-in types | SHOULD be supported | transformations `map_axis`, `affine`, `rotation`, `by_dimension` |
+| **Optional** types | MAY be supported | transformations `displacements`, `coordinates`, `bijection`; all custom types |
 
-- Custom types start as optional. A future RFC may promote a custom type to a recommended type.
+- The tiers of the coordinate transformations follow RFC-5: `sequence` is a MUST there (core) and `by_dimension` a SHOULD (recommended). `sequence` is needed for the common scale + translation transformation of a downsampled array.
+- Custom types start as optional. A future RFC may promote an extension, whose custom types then become recommended (or, exceptionally, core) types.
 - Every future RFC that defines types MUST state the tier of each type. Types without such a statement are optional.
 
 ---
@@ -422,12 +423,12 @@ Renamed in the RFC-8 text and examples:
 
 | Before | After |
 |---|---|
-| `coordinate_systems` | `coordinate_systems` |
-| `coordinate_transformations` | `coordinate_transformations` |
-| `downsampling_transformations` | `downsampling_transformations` |
-| `extension_manifest` | `extension_manifest` |
-| `map_axis` (transformation type) | `map_axis` |
-| `by_dimension` (transformation type) | `by_dimension` |
+| `coordinateSystems` | `coordinate_systems` |
+| `coordinateTransformations` | `coordinate_transformations` |
+| `downsamplingTransformations` | `downsampling_transformations` |
+| `extensionManifest` | `extension_manifest` |
+| `mapAxis` (transformation type) | `map_axis` |
+| `byDimension` (transformation type) | `by_dimension` |
 
 Keys in the extension examples (`image_id`, `control_points`, `contrast_limits`, `is_disabled`) are snake_case as well. Prior-art examples from other tools (Neuroglancer, WEBKNOSSOS, OMERO) keep their original spelling.
 

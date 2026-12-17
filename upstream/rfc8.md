@@ -2081,14 +2081,14 @@ The following table recapitulates the currently defined built-in types along wit
 | `identity` | Coordinate Transformation | Core type | RFC-5 |
 | `scale` | Coordinate Transformation | Core type | RFC-5 |
 | `translation` | Coordinate Transformation | Core type | RFC-5 |
+| `sequence` | Coordinate Transformation | Core type | RFC-5 |
 | `map_axis` | Coordinate Transformation | Recommended type | RFC-5 |
 | `affine` | Coordinate Transformation | Recommended type | RFC-5 |
 | `rotation` | Coordinate Transformation | Recommended type | RFC-5 |
-| `sequence` | Coordinate Transformation | Optional type | RFC-5 |
+| `by_dimension` | Coordinate Transformation | Recommended type | RFC-5 |
 | `displacements` | Coordinate Transformation | Optional type | RFC-5 |
 | `coordinates` | Coordinate Transformation | Optional type | RFC-5 |
 | `bijection` | Coordinate Transformation | Optional type | RFC-5 |
-| `by_dimension` | Coordinate Transformation | Optional type | RFC-5 |
 
 Any future RFC that defines its own types MUST explicitly state for each type whether it is intended that implementations MUST support it (categorizing it as a core type), SHOULD support it (categorizing it as a recommended type), or MAY support it (categorizing it as an optional type). A type defined without such an explicit statement is inferred to be an optional type.
 
@@ -2575,6 +2575,25 @@ Arguments against the shorthand:
 - The shorthand only helps people who write metadata by hand. Many users read `zarr.json` with a plain JSON parser and ad-hoc code instead of an OME-Zarr library; for them, both forms leak into their code.
 - Implementations that do not normalize the shorthand away get union types such as `str | Locator` in their APIs, which is awkward in statically typed languages.
 - Generic libraries cannot normalize locator fields of extensions they do not know, so code that handles those extensions always sees both forms. If the shorthand is adopted, extensions should be able to opt their locator fields out of it.
+
+### Open question: locator object vs. array
+
+A locator is currently an object whose `steps` field holds the array of locator steps, e.g. `"ref": {"steps": [...]}`.
+It has been proposed ([ome/ngff-rfc8-revisions#85](https://github.com/ome/ngff-rfc8-revisions/issues/85)) to drop the wrapping object and make the locator the array of steps itself, e.g. `"ref": [...]`.
+
+Arguments for the array form:
+
+- The wrapping object has a single field, so the nesting adds verbosity without adding information.
+- Simple cases, such as a single `id` step or a single `zarr` step, become shorter.
+- A field that takes several locators would hold an array of arrays, which is unambiguous as long as fields never accept "one locator or an array of locators".
+
+Arguments for the object form:
+
+- A field described as holding a locator, whose value is an array, is likely to confuse readers.
+- A field that takes several locators would hold an array of arrays of steps, which is harder to read than an array of locator objects.
+- Objects can be extended with further fields later, while arrays cannot. Extensions to locators may instead be expressed as new step types or as types that wrap a locator.
+
+The [ID shorthand](#open-question-id-shorthand-for-locators) would make the simplest case short in either form.
 
 <!--
 * What are the costs of implementing this proposal?
@@ -3455,4 +3474,5 @@ v2 also:
 - Keys of the custom types in the extension examples are snake_case as well (`image_id`, `control_points`, `contrast_limits`, `is_disabled`), following the recommendation for extensions.
   Prior-art examples from other tools keep their original spelling.
 - A `traits` array MUST NOT contain more than one trait of the same `type`, so that a trait of a node reference replaces exactly one trait of the referenced node.
+- Moves the `sequence` coordinate transformation to the core tier and `by_dimension` to the recommended tier, matching the MUST and SHOULD requirements of RFC-5.
 - Replaces the Terminology section with a non-normative Glossary that defines the terms of this RFC and links to the sections that specify them.
