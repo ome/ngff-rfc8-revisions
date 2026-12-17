@@ -4,7 +4,10 @@
 
 **Scope:** Changes to RFC-8 (Collections and Extensibility) following the round-1 review, Damien Goutte-Gattat's extensibility proposal and Benedikt Best's comment in [ome/ngff#627](https://github.com/ome/ngff/pull/627).
 
-This document summarizes every change between the round-1 RFC-8 text and the revised text in [`upstream/rfc8.md`](upstream/rfc8.md). Each section states the new rule, what it replaces, and an example. The revised RFC text is normative; where this summary and the RFC disagree, the RFC wins. Topics that move to separate sub-RFCs and points left for future work are listed at the end.
+This document summarizes every change between the round-1 RFC-8 text and the revised text in [`upstream/rfc8.md`](upstream/rfc8.md).
+Each section states the new rule, what it replaces, and an example.
+The revised RFC text is normative; where this summary and the RFC disagree, the RFC wins.
+Topics that move to separate sub-RFCs and points left for future work are listed at the end.
 
 ---
 
@@ -46,19 +49,28 @@ Every node is a [declaration](#71-declarations) and has:
 
 Fields that a node type requires sit directly on the node, for example `coordinate_systems` and `data` on a multiscale, or `nodes` on a collection.
 
-The `attributes` dictionary is removed. There is no free-form metadata field. Any additional information must be expressed as a trait.
+The `attributes` dictionary is removed.
+There is no free-form metadata field.
+Any additional information must be expressed as a trait.
 
-The root node of a document (the node directly under the `ome` key) MUST have a `version` field. Non-root nodes SHOULD NOT have a `version` field and MUST NOT have a different `version` than the root node.
+The root node of a document (the node directly under the `ome` key) MUST have a `version` field.
+Non-root nodes SHOULD NOT have a `version` field and MUST NOT have a different `version` than the root node.
 
-The root node also carries the `extension_manifest` when the document uses custom types (see §4.2). Non-root nodes MUST NOT have an `extension_manifest`.
+The root node also carries the `extension_manifest` when the document uses custom types (see §4.2).
+Non-root nodes MUST NOT have an `extension_manifest`.
 
 ### 2.2 Node types
 
-- **Core node types:** `collection` and `multiscale`. The node type defines the structure of a node: which fields it has and how readers traverse it and resolve its children.
-- A collection has either `nodes` or a `path`, but not both. A multiscale has either `data` or a `path`, but not both.
+- **Core node types:** `collection` and `multiscale`.
+  The node type defines the structure of a node: which fields it has and how readers traverse it and resolve its children.
+- A collection has either `nodes` or a `path`, but not both.
+  A multiscale has either `data` or a `path`, but not both.
 - If a node has a `path`, the document it resolves to MUST have a root node of the same type.
-- **`singlescale` is removed.** Resolution levels are `array` objects inside the multiscale (see §8). A node type for images with a single resolution level is deferred to a sub-RFC (see §11).
-- `array` is not a node type: `array` objects cannot appear in `nodes` and cannot be the root of the `ome` key. A multiscale is a leaf node.
+- **`singlescale` is removed.**
+  Resolution levels are `array` objects inside the multiscale (see §8).
+  A node type for images with a single resolution level is deferred to a sub-RFC (see §11).
+- `array` is not a node type: `array` objects cannot appear in `nodes` and cannot be the root of the `ome` key.
+  A multiscale is a leaf node.
 - Extensions MAY define additional node types (see §4), but SHOULD define traits instead when they add functions to existing structures.
 
 ---
@@ -67,23 +79,31 @@ The root node also carries the `extension_manifest` when the document uses custo
 
 RFC section: [Traits](upstream/rfc8.md#traits).
 
-Traits replace `attributes`. The design is inspired by Rust traits: shared behaviour that a type opts into and combines freely, instead of inheriting it from a parent type.
+Traits replace `attributes`.
+The design is inspired by Rust traits: shared behaviour that a type opts into and combines freely, instead of inheriting it from a parent type.
 
 ### 3.1 Rules
 
-- `traits` is a list of objects. Each trait has a `type`: a keyword for built-in traits, an extension-derived identifier for custom traits.
+- `traits` is a list of objects.
+  Each trait has a `type`: a keyword for built-in traits, an extension-derived identifier for custom traits.
 - Node types describe structure; traits describe function, i.e. what the data represents and how it relates to other nodes.
-- Traits are composable. A node can carry any number of traits, so independent aspects can be combined without defining a new node type for each combination.
-- A `traits` array MUST NOT contain more than one trait of the same `type`. Several values of one kind (e.g. one entry per acquisition of a plate) go into a list inside a single trait. This keeps node reference overrides, which replace the trait of the same `type`, unambiguous.
+- Traits are composable.
+  A node can carry any number of traits, so independent aspects can be combined without defining a new node type for each combination.
+- A `traits` array MUST NOT contain more than one trait of the same `type`.
+  Several values of one kind (e.g. one entry per acquisition of a plate) go into a list inside a single trait.
+  This keeps node reference overrides, which replace the trait of the same `type`, unambiguous.
 - A trait's fields sit inside the trait object, not on the node.
 - Both collections and multiscales can carry traits.
-- Readers that do not understand a trait MAY ignore it and still traverse the node based on its node type. Readers MUST preserve data from unknown extensions and pass it through to client code.
+- Readers that do not understand a trait MAY ignore it and still traverse the node based on its node type.
+  Readers MUST preserve data from unknown extensions and pass it through to client code.
 - If the trait is a custom type from an extension with `mustUnderstand: true`, readers MUST NOT silently fall back to a generic interpretation of the node that carries it (see §4.3).
-- For now, any trait can be used on any node. Rules about which traits can be used on which node types, or combined with each other, are future work (see §12).
+- For now, any trait can be used on any node.
+  Rules about which traits can be used on which node types, or combined with each other, are future work (see §12).
 
 ### 3.2 The `scene` trait
 
-RFC-8 defines one built-in trait, `scene`. It is used on a collection to hold the spatial relationships between the nodes of the collection:
+RFC-8 defines one built-in trait, `scene`.
+It is used on a collection to hold the spatial relationships between the nodes of the collection:
 
 | Field | Required | Description |
 |---|---|---|
@@ -136,18 +156,22 @@ Other traits such as `plate`, `well` and `labels` are specified in sub-RFCs (see
 
 ## 4. Extension mechanism
 
-RFC section: [Extensions](upstream/rfc8.md#extensions). Based on Damien Goutte-Gattat's extensibility proposal.
+RFC section: [Extensions](upstream/rfc8.md#extensions).
+Based on Damien Goutte-Gattat's extensibility proposal.
 
 ### 4.1 Identifiers and extension points
 
 - An extension MUST have a unique identifier, which SHOULD be an absolute URI ending in `#` or `/`.
-- Every custom type defined by an extension is identified by appending its local name to the extension identifier, e.g. `https://example.org/my-ngff-extension/NonLinearTransform`. This replaces prefixed names such as `napari:rendering`, so independently developed extensions cannot clash and no central prefix registry is needed.
-- Custom types can be used at **extension points**: `type` fields that the specification explicitly marks as extensible. These are node types, trait types, path types, coordinate transformation types and axis types.
+- Every custom type defined by an extension is identified by appending its local name to the extension identifier, e.g. `https://example.org/my-ngff-extension/NonLinearTransform`.
+  This replaces prefixed names such as `napari:rendering`, so independently developed extensions cannot clash and no central prefix registry is needed.
+- Custom types can be used at **extension points**: `type` fields that the specification explicitly marks as extensible.
+  These are node types, trait types, path types, coordinate transformation types and axis types.
 - Extensions that add functions to existing structures SHOULD define new trait types rather than new node types.
 
 ### 4.2 Extension manifest
 
-Every JSON document that uses custom types MUST declare an **`extension_manifest`** on its root node (directly under the `ome` key), listing every extension used in that document. When the metadata is spread over several documents, each document carries its own manifest, and the root document SHOULD list every extension used anywhere below it.
+Every JSON document that uses custom types MUST declare an **`extension_manifest`** on its root node (directly under the `ome` key), listing every extension used in that document.
+When the metadata is spread over several documents, each document carries its own manifest, and the root document SHOULD list every extension used anywhere below it.
 
 Each manifest entry has:
 
@@ -161,13 +185,17 @@ Each manifest entry has:
 | `homepage` | no | Homepage or documentation URL |
 | `schemas` | yes | List of `{ "type": "jsonschema" \| "linkml", "url": … }` |
 
-- An extension MUST provide at least one schema. Each custom type is described by a `$defs` entry (JSON Schema) or a class (LinkML) named after its local name.
-- Readers can list every extension a file uses, with its schemas, without a central registry. Readers that don't support an extension MAY use its schemas to validate or display its data.
+- An extension MUST provide at least one schema.
+  Each custom type is described by a `$defs` entry (JSON Schema) or a class (LinkML) named after its local name.
+- Readers can list every extension a file uses, with its schemas, without a central registry.
+  Readers that don't support an extension MAY use its schemas to validate or display its data.
 
 ### 4.3 The `mustUnderstand` flag
 
 - Writers SHOULD set `mustUnderstand: true` only when ignoring the extension would cause an *incorrect* interpretation of the data, e.g. a coordinate transformation the reader cannot apply, not merely a *less complete* one, e.g. display settings.
-- A reader that meets an unsupported custom type from such an extension MUST NOT silently fall back to a generic interpretation. It MAY skip the object and report it as unsupported, and MAY continue with the rest of the dataset. For a trait, this applies to the node that carries it.
+- A reader that meets an unsupported custom type from such an extension MUST NOT silently fall back to a generic interpretation.
+  It MAY skip the object and report it as unsupported, and MAY continue with the rest of the dataset.
+  For a trait, this applies to the node that carries it.
 - Readers MAY use the manifest to decide up front whether a dataset is likely to be fully supported.
 
 The design of the flag (boolean vs. levels, per-extension vs. per-type, whether it is needed at all) is listed as future work in the RFC.
@@ -220,9 +248,12 @@ Every type is either **built-in** (defined by the specification, identified by a
 | **Recommended** built-in types | SHOULD be supported | transformations `map_axis`, `affine`, `rotation`, `by_dimension` |
 | **Optional** types | MAY be supported | transformations `displacements`, `coordinates`, `bijection`; all custom types |
 
-- The tiers of the coordinate transformations follow RFC-5: `sequence` is a MUST there (core) and `by_dimension` a SHOULD (recommended). `sequence` is needed for the common scale + translation transformation of a downsampled array.
-- Custom types start as optional. A future RFC may promote an extension, whose custom types then become recommended (or, exceptionally, core) types.
-- Every future RFC that defines types MUST state the tier of each type. Types without such a statement are optional.
+- The tiers of the coordinate transformations follow RFC-5: `sequence` is a MUST there (core) and `by_dimension` a SHOULD (recommended).
+  `sequence` is needed for the common scale + translation transformation of a downsampled array.
+- Custom types start as optional.
+  A future RFC may promote an extension, whose custom types then become recommended (or, exceptionally, core) types.
+- Every future RFC that defines types MUST state the tier of each type.
+  Types without such a statement are optional.
 
 ---
 
@@ -233,9 +264,12 @@ RFC section: [IDs](upstream/rfc8.md#ids).
 - `id` is **required** on every declaration: nodes and coordinate systems.
 - IDs MUST be non-empty strings using only `a-z`, `A-Z`, `0-9`, `-`, `_` and `.`.
 - IDs MUST be unique within the JSON document.
-- IDs MAY be UUIDs. If so, they SHOULD be UUIDv7 or later, e.g. `01a13520-b697-70c4-979b-b52c01fbbe30`.
-- IDs SHOULD NOT encode semantics such as the name, type or location of the object, because these may change while the ID must stay stable. Human-readable information belongs in `name`.
-- `name` is **optional**. The rule that names must be unique within the enclosing collection is removed.
+- IDs MAY be UUIDs.
+  If so, they SHOULD be UUIDv7 or later, e.g. `01a13520-b697-70c4-979b-b52c01fbbe30`.
+- IDs SHOULD NOT encode semantics such as the name, type or location of the object, because these may change while the ID must stay stable.
+  Human-readable information belongs in `name`.
+- `name` is **optional**.
+  The rule that names must be unique within the enclosing collection is removed.
 
 The examples in the RFC use short IDs such as `"000001"` for readability.
 
@@ -247,7 +281,8 @@ RFC sections: [Building blocks](upstream/rfc8.md#building-blocks).
 
 ### 7.1 Declarations
 
-A declaration is the one place where an object's `id` and its other fields are defined. Declarations appear in arrays such as `nodes` and `coordinate_systems`.
+A declaration is the one place where an object's `id` and its other fields are defined.
+Declarations appear in arrays such as `nodes` and `coordinate_systems`.
 
 - **Every declaration carries `type`**, which is the object's own kind: for example `"collection"` or `"multiscale"` for nodes and `"coordinate_system"` for coordinate systems.
 - Every declaration carries an `id` (see §6).
@@ -255,18 +290,24 @@ A declaration is the one place where an object's `id` and its other fields are d
 
 ### 7.2 References
 
-A reference points to an object declared elsewhere, e.g. in the `input` and `output` fields of coordinate transformations. A reference is either an object (full form) or a string (short form).
+A reference points to an object declared elsewhere, e.g. in the `input` and `output` fields of coordinate transformations.
+A reference is either an object (full form) or a string (short form).
 
 **Full form:**
 
 - **`type`**: the type of the target declaration, for example `"coordinate_system"` or `"multiscale"`.
-- **`ref`**: the `id` of the target. References use `ref`, not `id`, so a reference can always be told apart from a declaration.
+- **`ref`**: the `id` of the target.
+  References use `ref`, not `id`, so a reference can always be told apart from a declaration.
 - **`path`** (optional): a path object locating the document that contains the target.
-- No other fields. In particular, a reference MUST NOT carry traits or child nodes.
+- No other fields.
+  In particular, a reference MUST NOT carry traits or child nodes.
 
-**Short form:** a plain ID string. It MAY only be used where the field already fixes the type of the target (e.g. `output` of a transformation is always a coordinate system), and only for targets in the same document. It is equivalent to the full form with that type and no `path`.
+**Short form:** a plain ID string.
+It MAY only be used where the field already fixes the type of the target (e.g. `output` of a transformation is always a coordinate system), and only for targets in the same document.
+It is equivalent to the full form with that type and no `path`.
 
-**Resolution:** without a `path`, `ref` resolves in the current document; with a `path`, in the document the path locates. The target MUST exist and MUST have the expected `type`; otherwise implementations MUST report an error.
+**Resolution:** without a `path`, `ref` resolves in the current document; with a `path`, in the document the path locates.
+The target MUST exist and MUST have the expected `type`; otherwise implementations MUST report an error.
 
 Prior art: OME-XML (`…Ref` elements), FHIR (`reference`) and STAC (`href`) also separate declaration and reference keys.
 
@@ -299,12 +340,18 @@ Path objects have the form:
 ```
 
 - `path.path` is renamed to **`href`**.
-- **`type`** is `zarr` (a Zarr group or array; `zarr.json` is appended to access its metadata) or `json` (a standalone JSON file). Path types are an extension point.
-- **`format`** is explicit. Readers MUST NOT infer it from the string, for example from an `https://` prefix.
-- Only `relative` is defined. Readers that do not support a path's format MUST NOT resolve it and SHOULD treat the target as unavailable. Further formats, such as absolute paths, S3 URLs or chained paths into archives, are left to future RFCs (see §11).
-- Relative paths resolve from the document that contains them and follow IETF RFC 1808 notation. The storage protocol (file system, HTTP, S3, …) is that of the containing document.
+- **`type`** is `zarr` (a Zarr group or array; `zarr.json` is appended to access its metadata) or `json` (a standalone JSON file).
+  Path types are an extension point.
+- **`format`** is explicit.
+  Readers MUST NOT infer it from the string, for example from an `https://` prefix.
+- Only `relative` is defined.
+  Readers that do not support a path's format MUST NOT resolve it and SHOULD treat the target as unavailable.
+  Further formats, such as absolute paths, S3 URLs or chained paths into archives, are left to future RFCs (see §11).
+- Relative paths resolve from the document that contains them and follow IETF RFC 1808 notation.
+  The storage protocol (file system, HTTP, S3, …) is that of the containing document.
 - **Typed paths:** the document at a node's `path` MUST have a root node of the same node type.
-- **No cycles:** resolving node paths MUST NOT form a cycle, and implementations MUST detect cycles and report an error. The `path` of a reference is exempt: it may point back to an enclosing document.
+- **No cycles:** resolving node paths MUST NOT form a cycle, and implementations MUST detect cycles and report an error.
+  The `path` of a reference is exempt: it may point back to an enclosing document.
 
 ---
 
@@ -314,19 +361,26 @@ RFC sections: [`Array` object](upstream/rfc8.md#array-object), [`Multiscale` nod
 
 ### 8.1 Inline or referenced
 
-A multiscale node has either `data` (the multiscale metadata inline) or a `path` to the image's own document, but not both. Inside a collection, both forms remain allowed, so a collection may inline multiscale metadata (see "A collection with a multiscale node definition" and "Redundant metadata" in the RFC).
+A multiscale node has either `data` (the multiscale metadata inline) or a `path` to the image's own document, but not both.
+Inside a collection, both forms remain allowed, so a collection may inline multiscale metadata (see "A collection with a multiscale node definition" and "Redundant metadata" in the RFC).
 
-The revision discussions favoured always referencing multiscales by path (one source of truth, self-contained images, small collections). The RFC text does not currently require this.
+The revision discussions favoured always referencing multiscales by path (one source of truth, self-contained images, small collections).
+The RFC text does not currently require this.
 
 ### 8.2 Multiscale layout
 
 - The 0.6 `multiscales` array is replaced by a single multiscale per node.
 - **`coordinate_systems`** sit directly on the multiscale node, each with `"type": "coordinate_system"` and an `id`.
-- **`data`** replaces 0.6 `datasets` and the round-1 singlescale child nodes. It lists **multiscale array** objects, one per resolution level, ordered from the highest to the lowest resolution, each with an optional `name` and a required locator to its Zarr array; they have no `type` field. Array objects are not declarations and have no `id`.
+- **`data`** replaces 0.6 `datasets` and the round-1 singlescale child nodes.
+  It lists **multiscale array** objects, one per resolution level, ordered from the highest to the lowest resolution, each with an optional `name` and a required locator to its Zarr array; they have no `type` field.
+  Array objects are not declarations and have no `id`.
 - **`coordinate_transformations`** on the multiscale follow the 0.6 model:
-  - Exactly one transformation has an `input` that locates the enclosing multiscale, standing for its highest-resolution array. Its `output` is the multiscale's _intrinsic_ coordinate system, one of its `coordinate_systems`.
+  - Exactly one transformation has an `input` that locates the enclosing multiscale, standing for its highest-resolution array.
+    Its `output` is the multiscale's _intrinsic_ coordinate system, one of its `coordinate_systems`.
   - Further transformations MAY relate the intrinsic coordinate system to other coordinate systems of the multiscale.
-- Every array other than the highest-resolution one MUST have **`downsampling_transformations`**: exactly one `scale`, optionally followed by one `translation`, from this array to the highest-resolution array. They have no `input` or `output` fields; these are implicit. They can be cast into a regular coordinate transformation (a `scale`, or a `sequence` of `scale` and `translation`).
+- Every array other than the highest-resolution one MUST have **`downsampling_transformations`**: exactly one `scale`, optionally followed by one `translation`, from this array to the highest-resolution array.
+  They have no `input` or `output` fields; these are implicit.
+  They can be cast into a regular coordinate transformation (a `scale`, or a `sequence` of `scale` and `translation`).
 - The multiscale MAY carry `traits`.
 
 ### 8.3 Example
@@ -407,10 +461,13 @@ Node metadata is stored under the `ome` key, either in the `attributes` of a Zar
 
 A non-normative section on IO performance is added:
 
-- Zarr consolidated metadata MAY be used to bundle the `zarr.json` documents of referenced nodes into the root, so readers can load the whole tree in one request. This also applies to nested collections, which stay separate documents.
-- The **individual `zarr.json` files remain the source of truth**. The consolidated copy is only a cache and can go stale.
+- Zarr consolidated metadata MAY be used to bundle the `zarr.json` documents of referenced nodes into the root, so readers can load the whole tree in one request.
+  This also applies to nested collections, which stay separate documents.
+- The **individual `zarr.json` files remain the source of truth**.
+  The consolidated copy is only a cache and can go stale.
 - Keeping the cache consistent with the individual files would require an external transaction system, such as Icechunk or a custom database.
-- It is pure Zarr with no OME-specific rules: readers without support fetch each node. It only covers Zarr nodes within the root group's hierarchy; standalone JSON files are always fetched individually.
+- It is pure Zarr with no OME-specific rules: readers without support fetch each node.
+  It only covers Zarr nodes within the root group's hierarchy; standalone JSON files are always fetched individually.
 - The Zarr-level specification of consolidated metadata is currently incomplete.
 
 ---
@@ -430,13 +487,15 @@ Renamed in the RFC-8 text and examples:
 | `mapAxis` (transformation type) | `map_axis` |
 | `byDimension` (transformation type) | `by_dimension` |
 
-Keys in the extension examples (`image_id`, `control_points`, `contrast_limits`, `is_disabled`) are snake_case as well. Prior-art examples from other tools (Neuroglancer, WEBKNOSSOS, OMERO) keep their original spelling.
+Keys in the extension examples (`image_id`, `control_points`, `contrast_limits`, `is_disabled`) are snake_case as well.
+Prior-art examples from other tools (Neuroglancer, WEBKNOSSOS, OMERO) keep their original spelling.
 
 ---
 
 ## 11. Deferred to future sub-RFCs
 
-These topics are removed from RFC-8 and will be specified in separate sub-RFCs, using the RFC-8 building blocks. All of them go through the RFC process before the v1.0 specification:
+These topics are removed from RFC-8 and will be specified in separate sub-RFCs, using the RFC-8 building blocks.
+All of them go through the RFC process before the v1.0 specification:
 
 | Topic | Scope |
 |---|---|
@@ -461,7 +520,8 @@ A `legacy_multiscale` node mounts an existing 0.5 or 0.6 image in a collection w
 ```
 
 - Existing data stays untouched, including `omero` and `OME/METADATA.ome.xml`.
-- The target is read with the rules of its own version. Traits on the declaring node add to it.
+- The target is read with the rules of its own version.
+  Traits on the declaring node add to it.
 - Coordinate systems inside the legacy image are addressed by name in 0.6, or as the implicit one in 0.5.
 
 ---
@@ -470,7 +530,9 @@ A `legacy_multiscale` node mounts an existing 0.5 or 0.6 image in a collection w
 
 The RFC lists these under "Future possibilities":
 
-- **Limiting where traits can be used.** Currently any trait can be used on any node. A system (to be designed) could state which traits apply to which node types, which traits exclude each other, and constraints on child nodes (e.g. a plate's children are wells).
+- **Limiting where traits can be used.**
+  Currently any trait can be used on any node.
+  A system (to be designed) could state which traits apply to which node types, which traits exclude each other, and constraints on child nodes (e.g. a plate's children are wells).
 - **Revising `mustUnderstand`:** more requirement levels, per-type granularity, or dropping it.
 - **Extension management:** e.g. a community namespace in which extension IDs are minted only with community approval.
 - **Additional node types and path formats**, e.g. tables, meshes and S3 URLs.
@@ -482,11 +544,13 @@ The RFC lists these under "Future possibilities":
 ## 13. Other additions to the RFC text
 
 - **Extensibility rationale and desired characteristics:** a condensed form of the Extensibility Manifesto.
-- **Glossary:** the Terminology section becomes a non-normative glossary of the RFC's terms (metadata document, envelope, declaration, node definition and reference, locator, trait, extension, type tiers, …), each linking to the section that specifies it. It follows the format of the RFC-7 glossary.
+- **Glossary:** the Terminology section becomes a non-normative glossary of the RFC's terms (metadata document, envelope, declaration, node definition and reference, locator, trait, extension, type tiers, …), each linking to the section that specifies it.
+  It follows the format of the RFC-7 glossary.
 - **User story 11:** training crops cut from non-OME-Zarr sources.
 - **Abandoned ideas:** custom types identified by prefixed keywords, prefixed attribute keys, and subtyped node types (vs. traits).
 - **Prior art:** Zarr Extensions & Zarr Conventions, Rust traits, extensions, separate declaration and reference keys.
-- **Security:** narrowed to the `relative` path format (path traversal, and resource exhaustion through cycles). Considerations for absolute and remote paths move to the sub-RFC.
+- **Security:** narrowed to the `relative` path format (path traversal, and resource exhaustion through cycles).
+  Considerations for absolute and remote paths move to the sub-RFC.
 
 ---
 
