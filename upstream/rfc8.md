@@ -2510,6 +2510,25 @@ Arguments against the shorthand:
 - Implementations that do not normalize the shorthand away get union types such as `str | Locator` in their APIs, which is awkward in statically typed languages.
 - Generic libraries cannot normalize locator fields of extensions they do not know, so code that handles those extensions always sees both forms. If the shorthand is adopted, extensions should be able to opt their locator fields out of it.
 
+### Open question: locator object vs. array
+
+A locator is currently an object whose `steps` field holds the array of locator steps, e.g. `"ref": {"steps": [...]}`.
+It has been proposed ([ome/ngff-rfc8-revisions#85](https://github.com/ome/ngff-rfc8-revisions/issues/85)) to drop the wrapping object and make the locator the array of steps itself, e.g. `"ref": [...]`.
+
+Arguments for the array form:
+
+- The wrapping object has a single field, so the nesting adds verbosity without adding information.
+- Simple cases, such as a single `id` step or a single `zarr` step, become shorter.
+- A field that takes several locators would hold an array of arrays, which is unambiguous as long as fields never accept "one locator or an array of locators".
+
+Arguments for the object form:
+
+- A field described as holding a locator, whose value is an array, is likely to confuse readers.
+- A field that takes several locators would hold an array of arrays of steps, which is harder to read than an array of locator objects.
+- Objects can be extended with further fields later, while arrays cannot. Extensions to locators may instead be expressed as new step types or as types that wrap a locator.
+
+The [ID shorthand](#open-question-id-shorthand-for-locators) would make the simplest case short in either form.
+
 <!--
 * What are the costs of implementing this proposal?
 * What known risks exist? What factors may complicate your project? Include:
