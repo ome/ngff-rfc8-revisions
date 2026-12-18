@@ -3440,7 +3440,7 @@ v2 also:
 - Adds user story 11 (training crops), new prior art and abandoned ideas, and future work on extensibility.
 - Adds Damien Goutte-Gattat, Draga Doncila Pop and Juan Nunez-Iglesias as co-authors.
 
-### Changes after v2
+### Changes from v2 to v3
 
 - Separates the document-level fields from the node: `version`, `extension_manifest` and document-level `traits` live in the [OME-Zarr envelope](#ome-zarr-envelope), which holds the content node in its `content` field.
 - Replaces the reference and path forms of v2 with [locators](#locator-interface): objects whose `steps` hold `relative`, `zarr`, `json` and `id` steps.
@@ -3457,10 +3457,5 @@ v2 also:
   The desired characteristics now live in the external Extensibility Manifesto.
 - Aligns multiscale coordinate transformations with the 0.6 specification: one transformation maps the multiscale to its intrinsic coordinate system, and further transformations relate the intrinsic coordinate system to other coordinate systems of the multiscale.
   `data` is ordered from the highest to the lowest resolution, and every resolution level needs a `ref`.
-- Adopts the snake_case naming rules of [RFC-15](../15/index.md) instead of deferring snake_case to a sub-RFC. Renamed keys: `coordinateSystems` → `coordinate_systems`, `coordinateTransformations` → `coordinate_transformations`, `downsamplingTransformations` → `downsampling_transformations`, `extensionManifest` → `extension_manifest`.
-  Renamed coordinate transformation types in the type tier table: `mapAxis` → `map_axis`, `byDimension` → `by_dimension`.
-- Keys of the custom types in the extension examples are snake_case as well (`image_id`, `control_points`, `contrast_limits`, `is_disabled`), following the recommendation for extensions.
-  Prior-art examples from other tools keep their original spelling.
+- Adopts the snake_case naming rules of [RFC-15](../15/index.md).
 - A `traits` array MUST NOT contain more than one trait of the same `type`, so that a trait of a node reference replaces exactly one trait of the referenced node.
-- Moves the `sequence` coordinate transformation to the core tier and `by_dimension` to the recommended tier, matching the MUST and SHOULD requirements of RFC-5.
-- Replaces the Terminology section with a non-normative Glossary that defines the terms of this RFC and links to the sections that specify them.
